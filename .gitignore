@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.qa/
+.cache/
+.DS_Store
+*.log
+index.html
+冲浪.html
+预览/
+*.mp4
+.env
+.env.*

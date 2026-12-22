@@ -1,0 +1,44 @@
+{
+  "name": "tide-surf",
+  "private": true,
+  "version": "1.0.0",
+  "description": "听潮 · 在落日与星海之间自由冲浪，穿越群岛与灵兽追逐",
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/build.mjs --serve",
+    "build": "node tools/build.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.mjs",
+    "playtest": "node tools/tide-test.mjs",
+    "playtest:chase": "node tools/cove-test.mjs",
+    "playtest:touch": "node tools/cove-test.mjs fingers",
+    "benchmark": "node tools/tide-benchmark.mjs",
+    "film": "node tools/tide-film.mjs",
+    "film:chase": "node tools/tide-film.mjs --chase",
+    "film:portrait": "node tools/tide-film.mjs --portrait",
+    "stills": "node tools/tide-stills.mjs",
+    "test:history": "node tools/tide-history.mjs && node tools/tide-history.mjs --chase && node tools/tide-history.mjs --handoff",
+    "score": "node tools/score.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/three": "0.180.0",
+    "esbuild": "0.25.12",
+    "playwright": "1.56.1",
+    "tsx": "4.21.0",
+    "typescript": "5.9.3"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BinInk/tide.git"
+  },
+  "homepage": "https://binink.github.io/tide/",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.25.0"
+}

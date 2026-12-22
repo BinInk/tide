@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#071d28">
+  <meta name="description" content="冲进夜色，躲过化成水雾的深海灵兽。一个能直接在浏览器玩的 Three.js 冲浪游戏。">
+  <meta property="og:title" content="听潮 · 自由冲浪">
+  <meta property="og:description" content="穿过浪壁，从落日驶进星海。">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://binink.github.io/tide/share.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect fill='%230b3146' width='64' height='64' rx='16'/%3E%3Cpath fill='%23d1f6ed' d='M6 43C25 42 19 18 40 18q11 0 15 15q-12-8-16 0q-3 8 17 11q-13 7-24-4Q17 49 6 43Z'/%3E%3C/svg%3E">
+  <title>听潮 · 自由冲浪</title>
+  <style>/*style*/</style>
+</head>
+<body>
+<main id="game" data-mode="loading" data-light="passage">
+  <canvas id="world" aria-label="大溪地，特阿胡波奥海岸冲浪"></canvas>
+  <div id="shade"></div>
+  <section id="home" aria-label="听潮">
+    <div class="wordmark">
+      <svg viewBox="0 0 54 32" fill="none" aria-hidden="true">
+        <path d="M2 24C16 23 18 4 34 4c6 0 11 3 13 8-4-3-14-2-15 4-1 5 5 9 17 7-10 6-25 3-24-7-6 9-15 11-23 8Z" fill="currentColor"/>
+        <path d="M7 29c6 0 12-2 15-5m-5 6c4-1 6-2 8-4" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/>
+      </svg>
+      WILDFLOW
+    </div>
+    <div class="hero">
+      <div class="location"><span class="line"></span>TEAHUPO’O <i></i> TAHITI</div>
+      <h1>听潮</h1>
+      <div class="actions">
+        <button id="start" data-action="start" class="mainButton" title="自由冲浪　Enter">自由冲浪
+          <svg viewBox="0 0 26 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9h23m-7-7 7 7-7 7"/></svg>
+        </button>
+        <button id="chase" data-action="chase" class="guide" title="灵兽追逐　G"><span data-icon="spirit"></span>灵兽追逐</button>
+        <button id="tour" data-action="tour" class="guide" title="随浪漫游　T"><svg viewBox="0 0 26 26" fill="none" aria-hidden="true"><circle cx="13" cy="13" r="11.2" stroke="currentColor" stroke-width="1.45"/><path d="M10.6 8.4 18 13l-7.4 4.6z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/></svg>随浪漫游</button>
+      </div>
+    </div>
+    <div class="scene">
+      <div class="selector">
+        <button class="round" data-icon="left" data-action="previous" aria-label="上一种光景"></button>
+        <button id="change" data-action="next" aria-live="polite">
+          <svg class="sunset" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 16h20M5 19h14m-10 3h6M7 14a5 5 0 0 1 10 0M12 3v3m-7 1 2 2m12-2-2 2M2 12h2m16 0h2"/>
+          </svg>
+          <svg class="moonlight" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3.3A8 8 0 0 0 20.5 14 9 9 0 1 1 11 3.3ZM17 3v5m-2.5-2.5h5M21 9v2m-1-1h2"/></svg>
+          <svg class="passage" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 3c.5 6 2.25 8 7 9-4.75 1-6.5 3-7 9-.5-6-2.25-8-7-9 4.75-1 6.5-3 7-9Zm9-2c.3 3 1 4 4 5-3 .6-3.7 1.6-4 5-.3-3.4-1-4.4-4-5 3-1 3.7-2 4-5Z"/>
+          </svg>
+          <span id="theme">穿浪入夜</span>
+        </button>
+        <button class="round" data-icon="right" data-action="next" aria-label="下一种光景"></button>
+      </div>
+      <div id="themeTip">穿过光圈，在落日与星空之间穿行</div>
+    </div>
+  </section>
+  <nav id="top" aria-label="快捷操作">
+    <button data-action="guide" data-icon="gamepad" aria-label="操作指南" title="操作指南　I" class="round help"></button>
+    <button data-action="chart" data-icon="chart" aria-label="海图" title="海图　N" class="round live"></button>
+    <button data-action="summon" data-icon="spirit" aria-label="召唤灵兽" title="召唤灵兽　G" class="round live"></button>
+    <button data-action="rear" data-icon="rear" aria-label="回望" title="回望　B" class="round live" aria-pressed="false"></button>
+    <button data-action="view" data-icon="video" aria-label="切换视角" title="切换视角  C" class="round live"></button>
+    <button data-action="photo" data-icon="camera" aria-label="拍照" title="拍照  P" class="round live"></button>
+    <button data-action="mute" data-icon="sound" aria-label="静音" title="静音  M" class="round"></button>
+    <button data-action="settings" data-icon="settings" aria-label="设置" title="设置" class="round"></button>
+    <button data-action="fullscreen" data-icon="full" aria-label="全屏" title="全屏  F" class="round"></button>
+    <button data-action="pause" data-icon="pause" aria-label="暂停" title="暂停  Esc" class="round live"></button>
+  </nav>
+  <section id="ride" aria-label="冲浪">
+    <div id="pursuit">
+      <div id="dial" aria-hidden="true">
+        <svg viewBox="0 0 48 48">
+          <circle cx="24" cy="24" r="21.25" stroke="currentColor" stroke-opacity=".43" fill="none" stroke-width=".92"/>
+          <path d="M24 2v4m22 18h-4M24 46v-4M2 24h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          <path id="courseArc" d="M20.5 7.65a16.72 16.72 0 0 1 7 0" fill="none" stroke="#fffef6" stroke-width="2.55" stroke-linecap="round"/>
+          <path id="needle" d="M24 11 32.5 34 24 29 15.5 34Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/>
+          <g id="tracker"><path d="M24 0 27 3 24 6 21 3Z" fill="#aaefff" stroke="#ecffff" stroke-width=".9"/></g>
+          <path id="completed" d="m14 24 7 7 13-14" stroke-width="2.6" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="objectives">
+        <div><strong id="task" aria-live="polite"></strong><span id="range"></span><span class="pearls" aria-hidden="true"><i></i><i></i></span></div>
+        <div id="pursuer"></div>
+      </div>
+    </div>
+    <div id="readings" aria-hidden="true">
+      <div><span id="speed">0</span><small>km/h</small></div>
+      <div class="progress"><span id="fill"></span></div>
+      <div id="detail"></div>
+    </div>
+    <div id="hint"></div>
+    <div id="touch">
+      <div id="stick"><span data-icon="left"></span><i></i><span data-icon="right"></span></div>
+      <button data-input="gas">加速</button>
+      <button data-input="brake">刹车</button>
+      <button data-input="jump">腾跃</button>
+      <button id="slow" data-icon="slow" aria-label="慢动作"></button>
+    </div>
+  </section>
+  <section id="studio" aria-label="拍照模式">
+    <button data-action="back" aria-label="退出拍照" title="退出拍照  P" data-icon="close" class="round"></button>
+    <div id="history" hidden>
+      <button id="replay" data-action="replay" aria-label="播放回看" aria-pressed="false" title="播放或暂停回看　K"><span data-icon="play"></span>回看</button>
+      <input id="rewind" type="range" step="1" min="0" max="1" value="1" aria-label="回看最近 8 秒" title="使用左右键逐帧调整">
+      <button id="now" data-action="now" title="回到按下拍照的一刻" aria-label="回到此刻">此刻</button>
+    </div>
+    <button class="portrait" data-action="portrait" title="切换人像构图　V" aria-pressed="false"><span data-icon="face"></span>人像</button>
+    <div class="shot">
+      <div>拖动环绕 · 滚轮或双指缩放</div>
+      <div class="controls">
+        <button data-action="out" data-icon="minus" aria-label="拉远" class="round"></button>
+        <button data-action="save" aria-label="保存高清照片" title="保存照片  空格"></button>
+        <button data-action="in" data-icon="plus" aria-label="拉近" class="round"></button>
+      </div>
+    </div>
+  </section>
+  <div id="modal" hidden>
+    <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading" tabindex="-1"></section>
+  </div>
+  <div id="notice" role="status"></div>
+  <div id="loader" role="status"><span class="spinner"></span><span>正在唤醒海面</span></div>
+  <noscript>请使用支持 JavaScript 和 WebGL 2 的浏览器打开。</noscript>
+</main>
+<script>var ASSETS=/*assets*/;</script>
+<script>/*app*/</script>
+<!--notices-->
+</body>
+</html>

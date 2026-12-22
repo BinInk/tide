@@ -1,0 +1,31 @@
+听潮 / WILDFLOW
+
+潮汐之间
+Original score, arrangement, passage chord and mix for this game.
+Soft piano and fingerstyle nylon guitar samples under CC0 1.0
+Meta Open Sound, Meta Piano and Meta Nylon Guitar
+https://github.com/facebookincubator/Meta-open-sound/tree/a35af6ccc89efbb119778d41d12db03ecafb3889/systems/instruments
+
+Sea recording, edited, filtered and looped
+Big waves hit land.wav by straget, Freesound, CC0 1.0
+https://freesound.org/people/straget/sounds/412308/
+
+Base geometry, adapted for the fitted suit, deformation and animation
+Human Base Meshes Bundle v1.4.1, Blender Studio, CC0 1.0
+https://download.blender.org/demo/asset-bundles/human-base-meshes/
+
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Sky panoramas, foam and reef texture created with OpenAI ImageGen.
+All movement, water, lighting and interactive effects are rendered in the game.
+The three.js MIT license and the Ma Shan Zheng font license are included separately.
+
+Fantozzi's Footsteps (Grass/Sand & Stone), Fantozzi, shared by qubodup, CC0 1.0
+https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+The guardian, the cues and the hand-built animation rig are original to this game.
+A character concept was developed with OpenAI ImageGen.
+Coastal sand, rock and palm bark materials from Poly Haven, CC0 1.0
+https://polyhaven.com/a/coast_sand_01
+https://polyhaven.com/a/aerial_rocks_04
+https://polyhaven.com/a/palm_tree_bark
