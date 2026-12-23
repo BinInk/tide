@@ -27,8 +27,11 @@ function range(p:Section,a:SurfState){
     const f=j/8
     if(beach(a.x+(m.x-a.x)*f,a.z+(m.z-a.z)*f)>-2)penalty+=6
   }
-  const cost=m.eta+.36*abs(m.turn)+max(0,m.error-.48)*5.41+3.87*max(0,.47-m.gap)
-    +penalty+max(0,p.w.opens-p.w.age-m.eta)*1.24
+  // Turning back at speed costs both time and the sight of the crest.
+  // Prefer a clear run with time for a reaction and one correction.
+  const turn=abs(m.turn)
+  const cost=m.eta+1.19*turn+1.47*smooth(1.19,2.64,turn)+max(0,m.error-.46)*4.61
+    +3.23*max(0,1.04-m.gap)+penalty+max(0,p.w.opens-p.w.age-m.eta)*1.24
   return {m,cost,blocked:penalty>0}
 }
 
@@ -53,8 +56,7 @@ export function steerTo(mark:Mark){return mark.bypass?.[0]??mark}
 
 // If approaching broadside, first steer towards a point farther off the
 // end of the crest. As the rail lines up, ease the mark into the mouth.
-export function pointTo(p:Section,a:SurfState):Mark{
-  const m=intercept(p,a)
+export function pointTo(p:Section,a:SurfState,m=intercept(p,a)):Mark{
   const w=p.w
   const extra=-smooth(.45,1.59,m.error)*min(32,m.distance*.53)
   return {id:frontId,x:m.x+extra*w.dx,z:m.z+extra*w.dz,title:nameOf(w),
@@ -74,13 +76,47 @@ export function optionsFor(a:SurfState,rangeMax=275,future=true){
     const p=nearestFrame(w,a.x,a.z)
     if(p.distance>rangeMax)continue
     const {m,cost,blocked}=range(p,a)
-    const mark=pointTo(p,a)
+    const mark=pointTo(p,a,m)
     const early=w.opens-w.age-m.eta
-    const canReach=!blocked&&m.gap>.21&&m.error<1.21&&m.distance>3.1&&early<.42
+    const canReach=!blocked&&w.id!==a.hollow&&m.gap>.26&&m.error<1.21&&m.distance>3.1&&early<.42
     if(w.age<0&&!canReach)continue
     list.push({p,mark,cost:cost+max(0,-w.age)*.47+max(0,early)*1.84,canReach})
   }
   return list.sort((a,b)=>Number(b.canReach)-Number(a.canReach)||a.cost-b.cost)
+}
+
+// The search is opt-in. In free play the very same bearing can be
+// shown briefly on a drop, without enabling a persistent compass.
+export class WaveSearch{
+  active=false
+  mark?:Mark
+  private checkAt=0
+  private skipped=0
+  clear(){
+    this.active=false;this.mark=undefined
+    this.checkAt=this.skipped=0
+  }
+  step(a:SurfState){
+    if(a.hunt||a.ocean<=0){this.clear();return}
+    const drop=a.lipAir&&a.airClock>.65&&a.timeLeft<.59
+    const linking=drop||a.celebrate||a.touchdown&&a.quality>=2&&a.pops
+    if(a.locked||a.whitewater||a.catchAir||a.freestyle&&!drop||!this.active&&!linking){
+      this.mark=undefined
+      this.checkAt=0
+      return
+    }
+    if(this.mark){
+      const m=this.mark
+      const live=refreshMark(m,a)
+      if(live&&(m.margin??0)>-.81)return
+      this.skipped=m.front??0
+      this.mark=undefined
+    }
+    if(this.checkAt>a.seaTime)return
+    this.checkAt=a.seaTime+.231
+    const choice=optionsFor(a,this.active?275:161).find(p=>p.canReach&&(p.mark.left??0)>.85&&p.mark.front!==this.skipped)
+    if(choice)this.mark=choice.mark
+  }
 }
 
 export type MapXY={x:number;y:number}

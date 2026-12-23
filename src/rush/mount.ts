@@ -80,11 +80,14 @@ export class CrestMount {
     const back=cos(look),side=sin(look)
     const w=1-smooth(.55,1.26,aspect)
     const reach=4.24+.429*sweep-1.12*close+.54*w
-    const off=-.94-.139*close+(.86-a.waveSide*1.29)*sweep
+    // Stay aft up the open face. The old side boom first looked into
+    // the wall and then had to swing back twice as far at takeoff.
+    const face=smooth(.13,1.36,Math.abs(phase))*smooth(.73,.45,a.orbit)*(1-first)
+    const off=mix(-.94-.139*close+(.86-a.waveSide*1.29)*sweep,-.24+.38*a.waveSide,face)
     const gap=reach*back+off*side
     const shift=off*back-reach*side
     const twist=smooth(.04,.81,first)
-    const radius=1.26+sweep*(1.29-.42*close)+.26*side+.14*w
+    const radius=1.26+sweep*(1.29-.42*close)*(1-face)+.26*side+.14*w
     const lift=mix(radius,1.072,first)+.873*sin(Math.PI*first)
     const lateral=mix(shift,-.167*back-.198*side,first)
     const dx=lateral*up-lift*across
@@ -99,13 +102,14 @@ export class CrestMount {
     const toe=rail<.49?a.thread:Math.sign(a.thread)*(.49+.25*Math.tanh((rail-.49)*4))
     const t=this.gaze.step(toe*mix(.774,.27,w)*(1-.41*a.lookBack)*smooth(1,.86,a.orbit),dt,33.6)
     const B=mix(.861+.214*sweep-.16*close,.804+.413*sweep,first)
-    const L=mix(-.37+.49*close+.49*w+(.32+.539*a.waveSide)*sweep,3.7*sin(t),first)*back+mix(.37,3.66,first)*side
+    const lead=mix(-.37+.49*close+.49*w+(.32+.539*a.waveSide)*sweep,.18*a.waveSide,face)
+    const L=mix(lead,3.7*sin(t),first)*back+mix(.37,3.66,first)*side
     const fwd=mix(2.72-sweep*.813,3.68*cos(t),first)*back
     const cross=L*up-B*across
     this.target.set(a.x+c*cross+s*fwd,a.y+L*across+B*up+rise,a.z+s*cross-c*fwd)
     eye.lerp(this.offset,k);aim.lerp(this.target,k)
     insideCrest(a,eye)
-    const bank=(.313+.343*close)*across
+    const bank=(.313+.343*close)*across*(1-.33*face)
     if(!this.spinning)return mix(roll,bank,k)
     // While under the crest even switching lenses must not unwind a
     // multiple of 2 pi at the exit. Remove the completed turn as a unit.

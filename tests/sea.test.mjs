@@ -17,11 +17,12 @@ import { exposure, oceanHeight, seaState, undulation } from '../src/sea/water.ts
 import { shoulder } from '../src/sea/shoulder.ts'
 import { canCatch, bindSection } from '../src/sea/approach.ts'
 import { gifts } from '../src/sea/gold.ts'
-import { hitCrest, optionsFor, pointTo, refreshMark, steerTo } from '../src/sea/forecast.ts'
+import { flowSeed, flowRide, flowSeconds } from '../tools/flow-line.mjs'
+import { WaveSearch, hitCrest, optionsFor, pointTo, refreshMark, steerTo } from '../src/sea/forecast.ts'
 import { support } from '../src/sea/spill.ts'
 import { SeaTour } from '../src/sea/tour.ts'
-import { downTheLine, upTheLine, pairedFront, pairedSeed, pairedSeconds, swingBack, returnSeed, returnFront, returnSeconds } from '../tools/direction-line.mjs'
-import { openRide, seaSeconds, seaSeed, tooLate } from '../tools/sea-line.mjs'
+import { offshore, downTheLine, upTheLine, pairedFront, pairedSeed, pairedSeconds, swingBack, returnSeed, returnFront, returnSeconds } from '../tools/direction-line.mjs'
+import { crestSeed, openRide, seaSeconds, seaSeed, tooLate } from '../tools/sea-line.mjs'
 
 const close=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,a+' vs '+b)
 const gas={...idle(),gas:1}
@@ -53,6 +54,171 @@ function sail(input,duration,observe,seed=seaSeed,hz=60){
   }
   return r
 }
+
+
+test('an ordinary start reaches a travelling wave with room to react, braking still lets it close',()=>{
+  const headings=new Set(),sides=new Set(),times=[]
+  for(let seed=1;seed<=40;seed++){
+    const {step,a}=scene(seed)
+    const seek=new WaveSearch()
+    seek.active=true
+    for(let i=0;i<120;i++)step()
+    seek.step(a)
+    const m=seek.mark
+    assert.ok(m?.front,'missing opening for '+seed)
+    const range=Math.hypot(m.x-a.x,m.z-a.z)
+    assert.ok(range>43&&range<89,'one second range '+range)
+    assert.ok(Math.abs(turnGap(bearing(m.x-a.x,m.z-a.z)-a.keel))<.12)
+    const w=field(a.ocean,a.seaTime).find(w=>w.id===m.front)
+    const from={x:w.x,z:w.z}
+    while(!a.locked&&a.seaTime<5.15)step()
+    assert.equal(a.front,m.front)
+    assert.equal(a.locked,1)
+    assert.ok(a.seaTime>2&&a.window>1)
+    assert.ok(Math.hypot(a.waveX-from.x,a.waveZ-from.z)>2)
+    assert.equal(a.laps+a.pops,0)
+    times.push(a.seaTime)
+    headings.add(a.waveYaw.toFixed(2))
+    sides.add(a.waveSide)
+  }
+  assert.equal(sides.size,2)
+  assert.ok(headings.size>13&&Math.max(...times)-Math.min(...times)>1)
+  const {a,step}=scene(flowSeed)
+  const seek=new WaveSearch()
+  seek.active=true
+  seek.step(a)
+  const first=seek.mark.front,closes=seek.mark.left
+  let waiting=false
+  for(let i=0;i<120*(closes+1);i++){
+    step(i<108?{...idle(),brake:1}:idle())
+    if(i%12===0)seek.step(a)
+    if(!seek.mark)waiting=true
+  }
+  assert.equal(a.rides,0)
+  assert.notEqual(seek.mark?.front,first)
+  assert.ok(waiting&&seek.active)
+  seek.clear()
+  assert.ok(!seek.active&&!seek.mark)
+})
+
+test('the launch cove stays clear of older cross swells even when hopping before the opening',()=>{
+  for(const seed of [887559774,2084311414,151,287,1991,247]){
+    const {step,a}=scene(seed)
+    for(let i=0;i<380;i++){
+      step({...gas,jump:i===252})
+      if(i%20===0&&a.seaTime<2.55){
+        const walls=vicinity(a.ocean,a.seaTime,a.x,a.z,11).filter(p=>p.w.amplitude>.31)
+        assert.equal(walls.length,0,'unexpected wall in front of '+seed)
+      }
+      if(i===252)assert.ok(a.y<3.7)
+      assert.equal(a.backwash,0)
+    }
+  }
+})
+
+test('a short hop through the open end lands on the floor, without snapping to the roof or awarding a ride',()=>{
+  const {step,a,sim}=scene(3141379978)
+  let inside=0,landed=false
+  for(let i=0;i<510;i++){
+    step({...gas,jump:i===252})
+    if(a.hollow)inside++
+    if(sim.prev.freestyle&&!a.freestyle)landed=true
+    if(landed)assert.ok(a.y<2&&Math.abs(a.y-sim.prev.y)<.28)
+  }
+  assert.ok(inside>120&&landed)
+  assert.equal(a.rides+a.laps+a.pops,0)
+})
+
+test('search yields to manual control in the tube and marks the next real inlet before landing',()=>{
+  const seek=new WaveSearch(),glance=new WaveSearch(),marked=[],entries=[]
+  seek.active=true
+  let early=0
+  const {a}=sail(flowRide,flowSeconds,(a,b,i)=>{
+    if(i%3)return
+    const position=[a.keel,a.x,a.z,a.speed,a.front]
+    seek.step(a)
+    glance.step(a)
+    assert.deepEqual([a.keel,a.x,a.z,a.speed,a.front],position)
+    if(a.locked){
+      if(entries.at(-1)!==a.front)entries.push(a.front)
+      assert.ok(seek.active&&!seek.mark&&!glance.mark)
+    }
+    if(!a.rides)assert.ok(!glance.mark)
+    if(seek.mark&&marked.at(-1)!==seek.mark.front)marked.push(seek.mark.front)
+    if(a.lipAir&&a.freestyle&&glance.mark){
+      assert.ok(a.airClock>.64&&a.timeLeft<.61)
+      assert.equal(glance.mark.front,seek.mark.front)
+      assert.notEqual(glance.mark.front,a.hollow)
+      early++
+    }
+  },flowSeed)
+  assert.ok(early>3)
+  assert.equal(entries.length,3)
+  assert.deepEqual(marked.slice(0,3),entries)
+  seek.step({...a,hunt:1})
+  assert.ok(!seek.active&&!seek.mark)
+})
+
+test('normal-speed keyboard input links two grabbed jumps around a manual loop across refresh rates',()=>{
+  for(const rate of [30,60,90,120,144]){
+    const stunts=[],walls=[]
+    const {a}=sail(flowRide,flowSeconds,(a,b)=>{
+      if(a.locked&&!b.locked)walls.push(a.waveSide)
+      if(!a.freestyle&&b.freestyle)stunts.push([a.somersaults,a.rolls,a.turns,a.gripped,a.quality,a.streak])
+    },flowSeed,rate)
+    assert.deepEqual(walls,[1,-1,1])
+    assert.deepEqual(stunts,[[1,0,0,2,3,1],[0,1,1,1,3,2]])
+    assert.equal(a.laps,1)
+    assert.ok(a.picked>=2&&a.pops===2&&!a.whitewater)
+  }
+})
+
+test('the default boom stays behind a spinning rider on either wall, through touchdown on phone and desktop',()=>{
+  const c=new PerspectiveCamera(55,1,.017,670),ray=new Vector3(),prev=new Quaternion()
+  const sides=new Set()
+  for(const seed of [2,287,1004,3872769570,191])for(const ratio of [16/9,390/844]){
+    const view=new SeaView(),{step,a,sim}=scene(seed)
+    c.aspect=ratio
+    let push=0,landing=0,frames=0
+    for(let i=0;i<660;i++){
+      const jump=!!a.locked&&!a.primed&&a.coil*a.waveSide>1.51
+      const spin=a.freestyle&&a.airClock>.08&&a.airClock<.41?1:0
+      const pad={...gas,jump,steer:a.locked?a.waveSide:0,spin,grab:Number(!!a.freestyle)}
+      for(let j=0;j<2;j++){
+        step(pad)
+        pad.jump=false
+        if(a.freestyle&&!sim.prev.freestyle){push=a.seaTime;sides.add(a.lipSide)}
+        if(!a.freestyle&&sim.prev.freestyle)landing=a.seaTime
+      }
+      view.follow(a,0,0,ratio,false,1/60)
+      c.position.copy(view.eye)
+      c.up.copy(view.horizon.up)
+      c.lookAt(view.aim)
+      c.rotateZ(view.roll)
+      c.fov=view.fov+Math.max(0,1-ratio)*28
+      c.updateProjectionMatrix()
+      c.updateMatrixWorld(true)
+      const angle=prev.angleTo(c.quaternion)
+      prev.copy(c.quaternion)
+      if(!push)continue
+      assert.ok(angle<.052,'abrupt turn on seed '+seed)
+      if(a.seaTime-push>.61&&(a.airClock>.38||landing)){
+        c.getWorldDirection(ray)
+        const aim=turnGap(bearing(ray.x,ray.z)-a.keel)
+        const boom=turnGap(bearing(a.x-view.eye.x,a.z-view.eye.z)-a.keel)
+        assert.ok(Math.abs(aim)<.34&&Math.abs(boom)<.39,'side view '+[seed,aim,boom])
+        for(const h of [0,1.52]){
+          ray.set(a.x,a.y+h,a.z).project(c)
+          assert.ok(Math.abs(ray.x)<.87&&Math.abs(ray.y)<.91,'framing '+[seed,a.seaTime,ratio,a.airClock,h,ray.x,ray.y])
+        }
+        frames++
+      }
+      if(landing&&a.seaTime-landing>.28)break
+    }
+    assert.ok(landing&&frames>40,'no airtime '+seed)
+  }
+  assert.equal(sides.size,2)
+})
 
 test('free surfing is the default and all weather is independent of the route, park brake and score',()=>{
   const still=scene(),cut=scene(),turn=scene()
@@ -392,9 +558,9 @@ test('the chart routes around an outlet while keeping one and the same inlet',()
 })
 
 test('a keyboard following the moving chart can return to the inlet, but the chart does not hold the wave open',()=>{
-  for(const seed of [1008,283,1024,34]){
+  for(const seed of [46,returnSeed,1019,334]){
     const {a,step}=scene(seed)
-    while(!a.backwash&&a.seaTime<9)step()
+    for(let i=0;i<1080&&!a.backwash;i++)step({...gas,steer:offshore(Math.floor(i/2)/60)})
     const id=a.washed
     assert.ok(id)
     const mark=optionsFor(a,1024).find(p=>p.mark.front===id)?.mark
@@ -417,7 +583,7 @@ test('a keyboard following the moving chart can return to the inlet, but the cha
         entered=true
       }
     }
-    if(seed===34){
+    if(seed===334){
       assert.ok(start<1&&closed&&!entered&&!a.laps)
     }else{
       assert.ok(start>7&&rounded&&entered&&!closed&&a.rides===1&&!a.laps,'failed to return on '+seed)
@@ -428,12 +594,13 @@ test('a keyboard following the moving chart can return to the inlet, but the cha
 test('a steep climb and a wash leave room for the rider on a phone and a wide camera',()=>{
   const lens=new PerspectiveCamera(56,1,.017,662),target=new Vector3(),prior=new Quaternion()
   for(const [aspect,close] of [[16/9,0],[16/9,1],[390/844,0],[390/844,1]]){
-    for(const [seed,from,until] of [[283,4.18,5.18],[145,7.4,8.57],[140,9.19,10.14]]){
+    for(const [seed,from,until] of [[returnSeed,7.49,8.92],[545,4.51,6.56],[826,8.97,10.27]]){
       const {step,a}=scene(seed)
       const view=new SeaView()
       let frames=0
       for(let i=0;i<until*60;i++){
-        step();step()
+        const input={...gas,steer:offshore(i/60)}
+        step(input);step(input)
         view.follow(a,close,0,aspect,false,1/60)
         lens.position.copy(view.eye)
         lens.up.copy(view.horizon.up)
@@ -455,16 +622,15 @@ test('a steep climb and a wash leave room for the rider on a phone and a wide ca
         frames++
       }
       assert.ok(frames>53)
-      if(seed===283)assert.ok(a.washed&&!a.laps)
+      if(seed===returnSeed)assert.ok(a.washed&&!a.laps)
     }
   }
 })
 
 test('a fast crossing of a low lip clears a retreating trough before making contact',()=>{
-  const tour=new SeaTour()
   let dip=0,peak=0,low=0,keep=0
-  sail((t,a)=>tour.sample(a),12.2,(a,previous)=>{
-    if(a.seaTime<2.841||a.seaTime>3.434)return
+  sail(t=>({...gas,steer:offshore(t)}),10.15,(a,previous)=>{
+    if(a.seaTime<9.27||a.seaTime>9.864)return
     const fall=(previous.ground-a.ground)/TICK
     if(fall>18&&previous.ground<1.92){
       assert.ok(a.glideLift>.01)
@@ -474,10 +640,10 @@ test('a fast crossing of a low lip clears a retreating trough before making cont
     if(a.glideLift>0)keep++
     peak=Math.max(peak,a.glideLift)
     low=Math.min(low,a.ground)
-  },1568)
+  },826)
   assert.ok(dip>6&&peak>3&&low< -1.6&&keep>45,JSON.stringify({dip,peak,low,keep}))
-  const valley=scene(302)
-  for(let i=0;i<352;i++)valley.step()
+  const valley=scene(914)
+  for(let i=0;i<352;i++)valley.step({...gas,steer:offshore(Math.floor(i/2)/60)})
   assert.ok(valley.a.glideLift>.2&&valley.a.ground<.6)
   assert.ok(!valley.a.freestyle&&!valley.a.streak)
 })
@@ -485,8 +651,8 @@ test('a fast crossing of a low lip clears a retreating trough before making cont
 test('a falling shoulder carries the rider into a controllable flight with no early boost',()=>{
   const drop=turn=>{
     let detached=0,high=0,contact=0
-    const {a}=sail((t,a)=>({...gas,spin:Number(turn&&a.freestyle&&a.airClock>.024&&a.airClock<.642),
-      grab:Number(turn&&a.freestyle&&a.airClock<.78)}),9.6,(a,p)=>{
+    const {a}=sail((t,a)=>({...gas,steer:offshore(t),spin:Number(turn&&a.freestyle&&a.airClock>.024&&a.airClock<.596),
+      grab:Number(turn&&a.freestyle&&a.airClock<.78)}),7.49,(a,p)=>{
       if(a.glideLift>.03){
         detached++
         high=Math.max(high,a.glideLift)
@@ -500,7 +666,7 @@ test('a falling shoulder carries the rider into a controllable flight with no ea
         close(a.y,a.ground)
         contact++
       }
-    },1797)
+    },crestSeed)
     assert.ok(detached>96&&high>9)
     assert.equal(contact,1)
     assert.equal(a.laps,0)
@@ -510,7 +676,7 @@ test('a falling shoulder carries the rider into a controllable flight with no ea
   assert.ok(!coast.boostLeft&&!coast.streak&&!coast.airTotal)
   assert.ok(spin.gripped&&spin.streak===1&&spin.quality===3&&spin.boostLeft>2.5)
   assert.equal(spin.turns,-1)
-  const wrong=sail(()=>gas,11,undefined,22)
+  const wrong=sail(t=>({...gas,steer:offshore(t)}),11,undefined,102)
   assert.ok(!wrong.events.includes('rise')&&wrong.a.laps===0&&!wrong.a.touchdown)
 })
 
@@ -662,17 +828,17 @@ test('after hitting the foaming end the same moving front can be caught by going
     if(!a.freestyle&&prev.freestyle)landings.push([a.gripped,a.quality,a.streak])
   },returnSeed)
   assert.deepEqual(hits.map(h=>h[0]),[returnFront])
-  assert.ok(hits[0][1]>5.5&&hits[0][1]<5.7&&minimum<12)
+  assert.ok(hits[0][1]>7.6&&hits[0][1]<7.8&&minimum<12)
   assert.deepEqual(entries.map(h=>h[0]),[returnFront])
-  assert.ok(entries[0][1]>12.7&&entries[0][1]<12.9)
-  assert.ok(entries[0][2]>.58&&entries[0][2]<.8)
+  assert.ok(entries[0][1]>14.6&&entries[0][1]<14.8)
+  assert.ok(entries[0][2]>.45&&entries[0][2]<.66)
   assert.ok(a.rides===1&&a.pops===1&&!a.laps)
   assert.deepEqual(landings,[[2,3,1]])
 })
 
 test('the uncut open-sea route makes a U-turn and links four one-way barrels of both hands with controlled landings',()=>{
   const hits=[],landings=[],turns=[]
-  let bestSpeed=0,beachRun=false,backInWater=false,high=0
+  let bestSpeed=0,beachRun=false,backInWater=false,high=0,departure=0,reverse=0
   const {a}=sail(openRide,seaSeconds,(a,prev)=>{
     if(a.locked&&!prev.locked){
       hits.push([a.front,a.waveSide])
@@ -685,15 +851,19 @@ test('the uncut open-sea route makes a U-turn and links four one-way barrels of 
       landings.push([a.somersaults,a.rolls,a.turns,a.gripped,a.quality,a.streak])
       assert.ok(a.boostLeft>3.7)
     }
+    if(a.pops===2&&a.rides===2&&!a.freestyle){
+      if(prev.freestyle)departure=a.keel
+      reverse=Math.max(reverse,Math.abs(a.keel-departure))
+    }
     if(a.land>.94)beachRun=true
     if(beachRun&&a.land<.03)backInWater=true
     if(a.locked||a.freestyle)high=Math.max(high,a.y)
     bestSpeed=Math.max(bestSpeed,a.speed)
   })
-  assert.deepEqual(hits,[[98,-1],[165,-1],[207,-1],[294,1]])
+  assert.deepEqual(hits,[[98,-1],[165,-1],[225,1],[267,1]])
   assert.equal(a.pops,4)
   assert.equal(a.laps,0)
-  assert.ok(Math.abs(turns[0]-turns[1])>1.0&&Math.abs(turns[1]-turns[2])>3.0)
+  assert.ok(Math.abs(turns[0]-turns[1])>1.0&&Math.abs(turns[1]-turns[2])>1.0&&reverse>Math.PI)
   assert.deepEqual(landings,[[1,0,0,2,3,1],[0,1,1,1,3,2],[-2,0,0,1,3,3],[0,0,-1,2,3,4]])
   assert.ok(a.bestStreak===4&&a.picked>=5&&bestSpeed>43.9&&high>14&&a.highMark>8)
   assert.ok(beachRun&&backInWater)

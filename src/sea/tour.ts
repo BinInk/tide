@@ -34,7 +34,7 @@ export class SeaTour {
     this.avoid=0
     return .212*sin(a.seaTime*1.086)+.108*sin(a.seaTime*.48+a.tideSeed)
   }
-  sample(a:SurfState,steady=false){
+  sample(a:SurfState){
     const pad={steer:0,gas:1,brake:0,jump:false,spin:0,flip:0,cork:0,grab:0,tweak:0,slow:false,look:0,view:0}
     const n=a.rides
     if(a.locked||a.whitewater||a.catchAir){
@@ -47,7 +47,6 @@ export class SeaTour {
         const trim=cut&&(arc>.79||a.railPeak>Math.max(1.45,a.waveRadius*.39))
         pad.steer=(trim?-1:1)*a.waveSide
         pad.jump=!loop&&!cut&&canPop(a)&&!a.primed&&(arc>1.43||a.orbit>.429)
-        pad.view=Number(!steady&&n%4===0)
       }
       return pad
     }
@@ -56,7 +55,6 @@ export class SeaTour {
       const f=a.airClock,phase=n%4
       pad.grab=Number(f<.74)
       pad.tweak=Number(phase===1&&f<.74)
-      pad.view=Number(!steady&&phase===2)
       const length=a.timeLeft/Math.max(.001,1-f)
       const first=Math.min(.068,.105/Math.max(.62,length))
       const duration=.641-.169*smooth(1.54,.81,length)
@@ -64,8 +62,6 @@ export class SeaTour {
       if(phase===1||phase===3)pad.flip=turn?(phase===1?-1:1):0
       else if(phase===2)pad.cork=turn?-1:0
       else pad.spin=turn?1:0
-      pad.slow=f>.135&&f<.473
-      if(!steady)pad.look=.47*smooth(.023,.21,f)*smooth(.68,.431,f)
       return pad
     }
     if(a.seaTime<.719)return pad

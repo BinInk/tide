@@ -32,6 +32,9 @@ export class SeaView {
   private pitch=0
   private pitchRate=0
   private glance=new Dolly()
+  private flight=new Dolly()
+  private descent=new Dolly()
+  private followThrough=new Dolly()
   readonly eye=v3()
   readonly aim=v3()
   yaw=0
@@ -114,19 +117,24 @@ export class SeaView {
       lead=clamp(.71*angle,-.157,.157)*smooth(.81,.37,abs(angle))*smooth(9,39,ahead)*smooth(115,79,ahead)
     }
     const peek=this.glance.step(lead,dt,8.71)*portrait*(1-a.camRide)*(1-inside)*(1-a.lookBack)*(steady?.51:1)
-    const angle=this.yaw=freeAngle(a)+peek
+    // The lip mount is already easing out over the first part of a
+    // jump. Blend straight to the outgoing course, avoiding a second
+    // delayed turn as the water camera catches up with the keel.
+    const leadOut=a.lipAir*a.camRide*(1-inside)
+    const angle=this.yaw=freeAngle(a)+peek+leadOut*(a.keel-a.camYaw)
     const c=cos(angle),s=sin(angle)
     const straight=cos(a.lookBack*Math.PI)
     const rear=1-straight*.5-.5
     const forward=(a.camX-a.x)*s-(a.camZ-a.z)*c
     const lag=(a.camX-a.x)*c+(a.camZ-a.z)*s
-    // Ease out over the open rail as the board leaves the kicker.
-    // Pull the lens alongside for the tuck, then lead the landing line.
-    const flying=a.freestyle?smooth(0,.296,a.airClock)*smooth(1,.643,a.airClock):0
-    const reveal=(steady?.24:1)*flying*(1-rear)*(1-inside)*(.71+.29*width)
-    const breach=a.lipAir*flying*(1-rear)
-    const side=mix(-1.059,-1.093,run)-turn*.311-.189*close-.101*cu+tilt-.42*a.current*width-1.96*reveal
-      +breach*(1-inside)*(1.27-a.lipSide*3.15)
+    // Keep the boom in the direction of travel. The rider may spin,
+    // but neither a trick nor the handedness of the wave steers the lens.
+    const snap=a.time<this.old||this.old===0||a.time-this.old>.35
+    if(snap){this.flight=new Dolly();this.descent=new Dolly();this.followThrough=new Dolly()}
+    const flying=clamp(this.flight.step(a.freestyle,dt,20))
+    const flight=flying*(1-rear)*(1-inside)
+    const side=mix(-1.059,-1.093,run)-turn*.311-.189*close-.101*cu+tilt-.42*a.current*width
+    const line=mix(side,-.48-.08*close,flight)
     const outer=a.ocean?a.reefBand:0
     const up=.4*smooth(2.3,6.9,a.u)*smooth(24,9,a.u)*(1-outer)+.34*outer*(1-run)
     const speed=a.wind*(steady?.32:1),kick=a.kick*(steady?0:1)
@@ -138,15 +146,24 @@ export class SeaView {
     // Ease the lens back with the outgoing foam. The nose can be
     // turned well away from the direction of travel during a wash.
     const wash=smooth(1,.661,a.backwash)*smooth(0,.653,a.backwash)*(1-run)
+    // A slow, tall pop has a narrower field of view than a boosted
+    // one. Make room for the fins before the lens settles at impact.
+    const lookDown=clamp(this.descent.step(smooth(.13,.59,a.airClock),dt,18))
+    const tall=this.followThrough.step(a.lipAir*(1-smooth(16,35,a.speed)),dt,14)
+    const landingRoom=.73*tall*lookDown*(1-rear)*(1-inside)
     const dz=3.86+(steady?.67:1.14)*wash+.98*fall+.48*speed+.49*kick-.893*close-.14*cu+.115*a.thrust-.17*a.power+(.347+.11*close)*a.elevate
       +(.21+.701*portrait)*a.current+run*.639+rear*.716
-      -reveal*(1.114+.152*a.elevate)+breach*.81
-    const dx=side+lag*.661*(1-breach)
+      -.214*flight*a.elevate+landingRoom
+    const dx=line+lag*.661*(1-flight)
     const lift=.663*run+.38*rear+up+.32*smooth(-4,3,a.shore)
     const h=1.248-.159*speed-.114*close-.07*cu-.035*a.power-.064*a.thrust+lift
-    eye.set(a.x+c*dx-s*dz,a.camY+h-descent+(.507+.176*reveal)*a.elevate,a.z+s*dx+c*dz)
-    const center=lag*.347+.74*turn+.147*a.camLean-.456*width+.278*(1-width)+.42*close+2.03*reveal-a.current*(.916*width+.159)
-    const gy=.97-.082*close-.167*cu+a.camY*.284+a.camHead*.716+a.elevate*(1.037-.279*run)+.691*reveal-(.24+1.44*portrait)*a.current
+    // Let the horizon rise as the landing comes into view. Follow the
+    // actual ballistic arc over the hollow instead of the water below.
+    const sky=a.y+h+.36+.41*lookDown
+    const liftOff=mix(a.camY+h-descent+.507*a.elevate,sky,flight)
+    eye.set(a.x+c*dx-s*dz,liftOff,a.z+s*dx+c*dz)
+    const center=mix(lag*.347+.74*turn+.147*a.camLean-.456*width+.278*(1-width)+.42*close-a.current*(.916*width+.159),.11,flight)
+    const gy=.97-.082*close-.167*cu+a.camY*.284+a.camHead*.716+a.elevate*(1.037-.279*run)-(.24+1.44*portrait)*a.current
     const reach=3.417-1.086*run
     // Extend the ray through the rider to the aim plane. A swept rail
     // can drift well outside the thirds on a phone, especially close up.
@@ -165,7 +182,6 @@ export class SeaView {
       aim.z=mix(aim.z,a.z-3.65*c,inside)
       aim.y=mix(aim.y,head-.29+.32*run*a.landSlope,inside)+arc*1.176
     }
-    const snap=a.time<this.old||this.old===0||a.time-this.old>.35
     const cut=run>.01&&inside<.97?this.clearance(a,eye):1
     this.spring=snap?cut:damp(this.spring,cut,cut<this.spring?7.73:3.92,dt)
     if(this.spring<.9999){
@@ -179,7 +195,7 @@ export class SeaView {
     // surface suspension to its base and add the arc after the spring.
     const dest=eye.y-arc
     if(snap){this.y=dest;this.vy=0}
-    const k=18.5+12.1*inside
+    const k=18.5+12.1*inside+23.8*flight
     const delta=this.y-dest
     const b=this.vy+k*delta
     const f=Math.exp(-k*dt)
@@ -249,20 +265,18 @@ export class SeaView {
     }
     this.old=a.time
     this.roll=-a.camLean*(.093-.038*run)*straight+cu*.008
-    this.roll+=reveal*(.058+.036*Math.tanh(a.corkRate*.14))
+    this.roll*=1-.73*flight
     this.roll=this.mount.blend(a,eye,aim,close,inside,aspect,steady,this.roll,dt)
-    if(a.lipAir&&inside<1){
-      // Aim through the pelvis as the camera clears the wall. Retain
-      // enough of the sea in frame to sight the landing during a drop.
-      const rise=clamp((1-a.camRide)*2)
-      const w=smooth(.0,.103,a.airClock)*smooth(1.,.853,a.airClock)*(1-inside)
-      const range=max(1,hypot(eye.x-a.x,eye.y-a.y-.63,eye.z-a.z))
-      const ray=aim.distanceTo(eye)/range
-      const anchor=this.current.set(a.x,a.y+.63+.053*range,a.z)
-      anchor.sub(eye).multiplyScalar(ray).add(eye)
-      aim.lerp(anchor,w*(.67+.284*rise))
+    if(flight>.0001){
+      // Hold a stable horizon over the impact. Follow a little of the
+      // board's height, then let the water suspension take the load.
+      const range=max(1,hypot(eye.x-a.x,eye.z-a.z))
+      const arm=hypot(aim.x-eye.x,aim.z-eye.z)
+      const deck=(a.y+.78-eye.y)/range+.09
+      const slope=mix(-.083-.094*lookDown-.04*close,deck,.13)
+      aim.y=mix(aim.y,eye.y+arm*slope,flight*(1-a.camRide))
     }
     this.horizon.follow(eye,aim,dt,!snap&&a.camRide>0&&a.lookBack>0&&a.lookBack<1,snap)
-    this.fov=52.6-4.6*reveal+(steady?0:3.7)*wash+speed*12.12+kick*6.25-1.87*a.camRide+a.power*5.17+inside*12.14+close*3.87+a.thrust*3.4+cu*.89+run*2.17+rear*4.1
+    this.fov=52.6+(steady?0:3.7)*wash+speed*12.12+kick*6.25-1.87*a.camRide+a.power*5.17+inside*12.14+close*3.87+a.thrust*3.4+cu*.89+run*2.17+rear*4.1
   }
 }

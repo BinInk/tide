@@ -13,7 +13,13 @@ const interval=.224,preroll=22
 export const waterRange=240
 export const localCount=8
 
+// A reef can focus an incoming set. The coordinates here give its
+// upstream mouth at a given age. They are never updated after birth.
+type Reef={yaw:number;age:number;side?:number}
+
 export class SetWave{
+  readonly cx:number
+  readonly cz:number
   readonly dx:number
   readonly dz:number
   readonly side:number
@@ -41,28 +47,38 @@ export class SetWave{
   breakage=0
   foam=0
   radius=1
-  constructor(readonly id:number,readonly start:number,readonly cx:number,readonly cz:number,random:()=>number){
-    this.yaw=random()*TAU
-    this.side=random()<.5?1:-1
+  constructor(readonly id:number,readonly start:number,x:number,z:number,random:()=>number,reef?:Reef){
+    this.yaw=reef?(reef.yaw+TAU)%TAU:random()*TAU
+    this.side=reef?.side??(random()<.5?1:-1)
     this.dx=sin(this.yaw);this.dz=-cos(this.yaw)
     this.phase=random()*TAU
-    this.heat=random()
+    this.heat=reef?.side ? .495+.385*random() : random()
     this.size=3.73+this.heat*3.61
     this.span=33+this.size*2.89+random()*17
-    this.opens=2.27+random()*1.57
-    this.breaks=this.opens+4.65+random()*5.31
+    this.opens=reef?2.38+random()*.78:2.27+random()*1.57
+    this.breaks=this.opens+(reef?7.44+random()*3.13:4.65+random()*5.31)
     this.falls=2.33+random()*1.49
     this.end=this.start+this.breaks+this.falls
-    this.cross=-this.side*(2.55+random()*2.88)
+    this.cross=-this.side*(reef?2.31+random()*1.17:2.55+random()*2.88)
     // Positive d runs from the open shoulder to the outlet. Drift,
     // the falling curtain and a rider all move down that same line.
     this.along=1.35+random()*2.26
     this.offset=.5*this.breaks
     this.reach=this.span*.5+18
+    if(reef){
+      const slip=(this.drift(reef.age)-this.drift(this.offset))*this.cross
+      const peel=this.along*(reef.age-this.offset)-this.span*.5-16
+      x-=this.dx*peel-this.dz*slip
+      z-=this.dz*peel+this.dx*slip
+    }
+    this.cx=localX(x);this.cz=localZ(z)
   }
   // A moving section peels along the line of the reef as the body of
   // the wave advances across it. Shoaling reduces the cross-shore speed.
   drift(t:number){return t-.285*t*t/this.breaks}
+  radiusAt(t:number,up=smooth(0,this.opens,t)){
+    return this.size*(.78+.22*up+.077*sin(1.48*t+this.phase)+.045*sin(.83*t+1.39*this.phase))
+  }
   evaluate(time:number){
     const age=this.age=time-this.start
     const t=min(age,this.breaks+this.falls)
@@ -80,7 +96,7 @@ export class SetWave{
     this.amplitude=up*drop
     // Grow up out of a low shoulder, breathe in sets and pitch down
     // into foam. This profile is shared by every camera and the rails.
-    this.radius=this.size*(.78+.22*up+.077*sin(1.48*t+this.phase)+.045*sin(.83*t+1.39*this.phase))
+    this.radius=this.radiusAt(t,up)
     return this
   }
 }
@@ -89,6 +105,19 @@ export class SetWave{
 // centre, both early and late, so that waves miss the wooded beaches,
 // anchored boats and shallows even when no one is there to ride them.
 function wet(w:SetWave){
+  // The sheltered launch cove opens onto the first reef. Reserve enough
+  // room for the hull, the curl and the chase boom. Check the moving
+  // sheet over the first few seconds, even for an older, fading set.
+  if(w.end>0&&w.start<4&&abs(w.cx)<110&&abs(w.cz)<164){
+    for(let t=0;t<=4;t+=.5){
+      if(t<w.start||t>w.end)continue
+      w.evaluate(t)
+      if(w.amplitude<.15)continue
+      for(let z=0;z>=-50;z-=10){
+        if(nearestFrame(w,1.5,z).distance<11+w.radius)return false
+      }
+    }
+  }
   const margin=w.reach+.74*w.breaks*hypot(w.cross,w.along)+26
   for(const c of lights){
     const dx=localX(c.x-w.cx),dz=localZ(c.z-w.cz)
@@ -127,7 +156,7 @@ function separated(a:SetWave,b:SetWave){
   const x=localX(a.cx-b.cx),z=localZ(a.cz-b.cz)
   if(abs(x)>184||abs(z)>184||x*x+z*z>184**2)return true
   // Check the oriented, travelling crests, not just two centre points.
-  const start=a.start+.61,end=min(b.end-.41,a.end-.41)
+  const start=max(a.start,b.start)+.61,end=min(b.end-.41,a.end-.41)
   for(let now=start;now<=end+.8;now+=2.18){
     const ta=now-a.start,tb=now-b.start
     const ax=(ta-a.offset)*a.along,az=(a.drift(ta)-a.drift(a.offset))*a.cross
@@ -143,13 +172,64 @@ function separated(a:SetWave,b:SetWave){
   return true
 }
 
+// An incoming train crosses the launch reef once. It keeps travelling
+// when the rider brakes, heads for shore or misses the set entirely.
+function launchSet(seed:number){
+  const r=rng(seed^0x2c9c935d),set:SetWave[]=[]
+  const id=floor((preroll-1.84+r()*1.36)/interval)
+  const start=id*interval-preroll+r()*interval*.89
+  for(let i=0;i<20;i++){
+    const side=r()<.5?-1:1
+    const yaw=.147*side+.157*(r()-.5)
+    const range=66+22*r()
+    const reef={side,yaw,age:.94+.037*range-start}
+    const w=new SetWave(id+1,start,1.45+.67*side+(r()-.5)*3.19,-range,r,reef)
+    if(!wet(w))continue
+    set.push(w)
+    const next=floor((preroll+3.04+1.15*r())/interval)
+    const t=next*interval-preroll+r()*interval*.89
+    const second=nextBreak(w,next+1,t,r)
+    if(second){
+      set.push(second)
+      const branch=next+17+floor(r()*10)
+      const third=nextBreak(second,branch+1,branch*interval-preroll+r()*interval*.89,r,w=>separated(w,set[0]))
+      if(third)set.push(third)
+    }
+    break
+  }
+  return set
+}
+
+// Refraction around the next shoal turns a train towards a different
+// heading. Place its opening beyond the previous outlet with open
+// water between them, permitting a cut either way or a complete miss.
+function nextBreak(prev:SetWave,id:number,start:number,r:()=>number,clear?:(w:SetWave)=>boolean){
+  const t=start-prev.start+2.4
+  const forward=prev.span*.5+prev.along*(t-prev.offset)
+  const drift=prev.cross*(prev.drift(t)-prev.drift(prev.offset))
+  const x=prev.cx+prev.dx*forward-prev.dz*drift
+  const z=prev.cz+prev.dz*forward+prev.dx*drift
+  const tries=clear?21:52
+  for(let n=0;n<tries;n++){
+    const spread=n<tries*.45?.33:n<tries*.77?.61:1.13
+    const course=prev.yaw-.26*prev.side+(2*r()-1)*spread
+    const yaw=course+(r()-.5)*1.04
+    const gap=82+36*r()
+    const u=x+gap*sin(course)
+    const v=z-gap*cos(course)
+    const w=new SetWave(id,start,u,v,r,{yaw,age:2.4+gap/32})
+    if(separated(w,prev)&&wet(w)&&(!clear||clear(w)))return w
+  }
+}
+
 class Weather{
   private scheduled:SetWave[]=[]
   private live:SetWave[]=[]
   reading:SetWave[]=[]
   private current=-1
   private last=-1
-  constructor(readonly seed:number){}
+  private readonly reef:SetWave[]
+  constructor(readonly seed:number){this.reef=launchSet(seed)}
   at(time:number){
     if(time===this.last)return this.live
     if(time<this.last-18||time<this.current*interval-preroll-26){
@@ -162,18 +242,34 @@ class Weather{
       const id=++this.current
       const r=rng((this.seed-1)^Math.imul(id+1,0x73eef4bd))
       const t=id*interval-preroll+r()*interval*.89
-      while(this.scheduled.length&&this.scheduled[0].end<t-36)this.scheduled.shift()
-      for(let n=0;n<14;n++){
-        const x=(r()-.5)*chartWidth,z=(r()-.5)*chartDepth
-        const w=new SetWave(id+1,t,x,z,r)
-        if(beach(x,z)>-22)continue
-        let safe=true
+      const keep=t-36
+      while(this.scheduled.length&&this.scheduled[0].end<keep)this.scheduled.shift()
+      const crest=this.reef.find(w=>w.id===id+1)
+      if(crest){this.scheduled.push(crest);continue}
+      const open=(w:SetWave)=>{
+        if(this.reef.some(b=>b.start>t&&w.end>b.start&&!separated(w,b)))return false
         for(let j=this.scheduled.length-1;j>=0;j--){
           const other=this.scheduled[j]
           if(t-other.start>19)break
-          if(other.end>t&&!separated(w,other)){safe=false;break}
+          if(other.end>t&&!separated(w,other))return false
         }
-        if(safe&&wet(w)){
+        return true
+      }
+      // The same refraction also forms groups far offshore.
+      const streaming=t>(this.reef.at(-1)?.start??0)
+      const train=rng(this.seed^Math.imul(id+1,0x1ac9bc87))
+      if(streaming&&train()<.79){
+        const prior=id+1-18-floor(train()*9)
+        const prev=this.scheduled.find(w=>w.id===prior)
+        if(prev){
+          const follow=nextBreak(prev,id+1,t,train,open)
+          if(follow){this.scheduled.push(follow);continue}
+        }
+      }
+      for(let n=0;n<(streaming?24:14);n++){
+        const x=(r()-.5)*chartWidth,z=(r()-.5)*chartDepth
+        const w=new SetWave(id+1,t,x,z,r)
+        if(beach(x,z)<=-22&&open(w)&&wet(w)){
           this.scheduled.push(w)
           break
         }
@@ -181,13 +277,17 @@ class Weather{
     }
     this.last=time
     this.live.length=this.reading.length=0
-    for(const w of this.scheduled){
-      if(time<w.end+4.75&&w.start<=time+3.76){
+    this.read(this.scheduled,time)
+    return this.live
+  }
+  private read(list:SetWave[],time:number){
+    for(const w of list){
+      if(w.start>time+3.76)break
+      if(time<w.end+4.75){
         this.reading.push(w.evaluate(time))
         if(w.start<=time)this.live.push(w)
       }
     }
-    return this.live
   }
 }
 

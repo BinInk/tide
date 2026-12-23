@@ -264,9 +264,18 @@ const waterFragment=`
     blend*=mix(1.,smoothstep(-.31,1.41+wave.b,seam),openSea*back);
     // A real water lens is wet rather than a hard plane. Feather the
     // meniscus when a trailing lip crosses the virtual camera housing.
-    if(openSea>.0&&dist<2.78){
+    if(openSea>.0&&dist<11.){
       float drop=smoothstep(.183,2.78,dist+.179*(web-.48));
-      blend*=mix(1.,drop,openSea);
+      // A curtain can fold between the deck and the chase lens even
+      // while the lens is still dry. Transmit the rider's silhouette
+      // through that water. Leave the far wall and the rail opaque.
+      vec3 axis=shoe+vec3(.0,.85,.0)-cameraPosition;
+      float span=length(axis);
+      float depth=dot(pWorld-cameraPosition,axis)/max(.001,span*span);
+      float radial=distance(cameraPosition+depth*axis,pWorld);
+      float mist=(1.-smoothstep(.71,1.83,radial+.134*(web-.58)))*
+        (1.-smoothstep(.82,1.07,depth))*smoothstep(1.8,3.,span)*(1.-smoothstep(7.,10.,span));
+      blend*=mix(1.,drop*(1.-.872*mist),openSea);
     }
     if(blend<.002)discard;
     gl_FragColor=vec4(color,blend);

@@ -1,7 +1,7 @@
 {
   "name": "tide-surf",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "听潮 · 在会移动的浪壁上自由冲浪，抓板腾空，穿越群岛与星海",
   "type": "module",
   "scripts": {
@@ -19,6 +19,7 @@
     "playtest:touch": "node tools/cove-test.mjs fingers",
     "benchmark": "node tools/tide-benchmark.mjs",
     "film": "node tools/tide-film.mjs --sea",
+    "film:flow": "node tools/tide-film.mjs --flow",
     "film:open": "node tools/tide-film.mjs --open",
     "film:looks": "node tools/tide-film.mjs --looks",
     "film:carve": "node tools/tide-film.mjs --carve",

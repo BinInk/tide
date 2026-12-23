@@ -234,12 +234,14 @@ export abstract class BaseWorld implements World {
   private track(eye:T.Vector3,dt:number){
     const m=this.env.moment
     const climbing=this.sport==='climb',surf=this.sport==='surf'
-    const amount=surf?m.sweep:m.amount,glance=surf?m.orbit:m.glance
+    // On a board the slow-motion trigger is also used to place the feet
+    // for landing. Only a deliberate look input should move the horizon.
+    const amount=surf?0:m.amount,glance=surf?m.orbit:m.glance
     const chase=climbing?1:1-smooth(.02,.82,this.first)
     const level=(1-this.stats.ending)*chase
     const manual=-glance*(climbing?.59:surf?.94:1.07)
     const slow=this.settings.steady?0:amount
-    const arc=climbing?-.23:surf?-.54:this.sport==='ski'?-.61:-.485
+    const arc=climbing?-.23:this.sport==='ski'?-.61:-.485
     let turn=(manual+arc*slow*(1-Math.abs(glance)))*level
     const intensity=Math.max(Math.abs(glance),slow)*level
     if(intensity<.00001)return 0
@@ -262,8 +264,8 @@ export abstract class BaseWorld implements World {
       turn=limited+(turn-limited)*this.orbitFreedom
     }
     const approach=slow*level
-    offset.applyAxisAngle(Y,turn).multiplyScalar(1-approach*(climbing?.062:surf?.095:.14))
-    offset.y-=approach*(climbing?.12:surf?.21:.44)
+    offset.applyAxisAngle(Y,turn).multiplyScalar(1-approach*(climbing?.062:.14))
+    offset.y-=approach*(climbing?.12:.44)
     offset.add(pivot)
     const prior=this.chaseOffset.copy(camera.quaternion)
     camera.lookAt(pivot)

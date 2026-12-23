@@ -2,11 +2,10 @@ import { clamp, mix, smooth } from '../core/math.ts'
 import type { SurfState } from '../levels/wave.ts'
 import type { Controls } from '../core/game.ts'
 import { chartU } from '../rush/field.ts'
-import { pushOff } from '../rush/lip.ts'
+import { pushOff, flightGravity as gravity } from '../rush/lip.ts'
 import { sampleSea } from '../cove/water.ts'
 import { field } from '../sea/sets.ts'
 
-const gravity=21.7
 const {sin,cos,min,max,sqrt,abs}=Math
 
 // A launch starts at the actual point of release on the wall. Solve
@@ -19,7 +18,8 @@ export class Takeoff {
   private readonly rise:number
   private initial=[0,0,0]
   constructor(a:SurfState,keys:Controls){
-    const strike=pushOff(a)
+    const crest=a.ocean>0?field(a.ocean,a.seaTime).find(w=>w.id===a.front):undefined
+    const strike=pushOff(a,crest)
     this.height=a.y
     this.rise=strike.lift
     this.above=.5*this.rise**2/gravity

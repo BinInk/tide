@@ -8,7 +8,7 @@
 
 《听潮》是用 TypeScript 和 Three.js 制作的浏览器冲浪游戏，支持键盘、鼠标、手柄和触屏。需要支持 WebGL 2 的浏览器。网页能直接玩，下载的 `tide.html` 也能断网打开。场景以大溪地为灵感，岛屿和角色为虚构设计。
 
-**[Play in your browser](https://binink.github.io/tide/)** · Press **L** to practice or **Enter** to free surf. Hold **W** to accelerate. Steer up the left wall with **A** or the right wall with **D**. Release to coast back down. When the gauge turns gold, press **Space** to launch. Hold it to grab the board and use the arrow keys to flip. Press **R** in practice to retry the same wave.
+**[Play in your browser](https://binink.github.io/tide/)** · Press **L** to practice or **Enter** to free surf. Hold **W** to accelerate. Steer up the left wall with **A** or the right wall with **D**. Release to coast back down. When the gauge turns gold, press **Space** to launch. Hold it to grab the board and use the arrow keys to flip. Press **R** in practice to retry the same wave. Try [sea 287](https://binink.github.io/tide/?sea=287) for a repeatable start. Hold **W** until the first right wall, then climb with **D**. Press **J** to keep finding waves.
 
 | 初晴 · 侧编发 | 珊瑚 · 高马尾 |
 | --- | --- |
@@ -17,6 +17,12 @@
 | ![飞离浪唇](docs/air.jpg) | ![灵兽从浪上跃起](docs/breach.jpg) |
 
 在「我的角色」中换发型、花饰和冲浪服，试试在近景里转过身，再切换到冲浪或奔跑动作。已保存的造型和登岛记录会留在当前浏览器中。
+
+## 先冲第一道浪
+
+点「自由冲浪」后按住 **W**。第一道浪会从前方礁区卷起，滑到浪口后再根据提示向左或向右压板。起跳后镜头沿着飞行方向从后方跟拍。落水前看一眼下一道浪的方位，压稳板子再转过去。
+
+想试一条适合连滑的线，可以[进入海况 287](https://binink.github.io/tide/?sea=287)。第一道浪在右壁，接着是左壁。暂停后点「重新出发」就能重试这片海况。[首页](https://binink.github.io/tide/)每次出发都会重新抽取海况。
 
 ## 用同一道浪试三遍
 
@@ -34,7 +40,7 @@
 
 按 **Enter** 自由出发。海面的每道浪都有自己的入口、卷向和寿命。你可以绕岛、停板、掉头，或者横切浪脊。想沿浪壁绕一整圈，先看入口在哪一端。
 
-1. 按 **J** 寻浪。海面上没有合适的浪时，指引会等下一道，再按一次取消。按 **N** 打开海图，点任意一条浪，或反复点「寻浪」换目标。选好后点「指引方向」。打开海图时海面暂停，收起后继续。
+1. 按 **J** 开启连续寻浪。进入浪管后指引暂时收起，出浪时会寻找下一个能赶到的入口。再按一次取消。按 **N** 打开海图，点任意一条浪，或反复点「寻浪」换目标。选好后点「指引方向」。打开海图时海面暂停，收起后继续。
 2. **白点是入口，蓝箭头指向出浪的一端。** 从入口朝里看，**↻** 从左壁爬起，顺时针过顶。**↺** 从右壁爬起，逆时针过顶。金羽在上游，碰到能冲刺。瞄准浪口，按住 **W** 加速，用 **A / D** 转向。罗盘上的白弧预估松手后板头的朝向，对准金色箭头就可以松开转向。
 3. 看到「这是出浪口」时先往外侧绕，再掉头。逆着卷向硬冲会被白水推开，冲刺和连浪也会中断。出浪后按住 S 也不能倒滑回浪管。要是来得及，仍能从另一端冲回同一道浪。浪口合拢后就去找下一道。
 4. 顺势切入后，左右方向控制爬壁和下切。只想看风景，可以直行穿过。爬壁时抬头看看浪唇，闭合的浪管会挡住起跳的路线。
@@ -73,7 +79,7 @@
 | 练习 | 首页按 L 直行迎浪，练习中按 R 重试同一道浪 |
 | 寻浪、海图、追逐 | J 寻浪或停止寻浪，N 打开或收起海图，G 召唤灵兽或结束追逐 |
 | 环顾与回望 | Q、E 或拖动鼠标右键环顾，B 切换前后方向 |
-| 慢动作与镜头 | 按住 Shift 慢放，C 切换跟随、近景和第一人称 |
+| 慢动作与镜头 | 按住 Shift 慢放，跟拍方向保持不变。C 切换跟随、近景和第一人称 |
 | 拍照与人像 | P 进入，V 切换人像构图，拖动环绕，滚轮缩放，空格保存 PNG |
 | 回看 | 拍照时按 K 播放或暂停最近 8 秒，支持人像镜头。左右方向键逐帧回看，按住 Shift 每次移 10 帧。Home 和 End 移到两端，P 返回 |
 | 速度、操作指南 | H、I |

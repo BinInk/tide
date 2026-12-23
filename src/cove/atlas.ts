@@ -2,7 +2,7 @@ import type { SurfState } from '../levels/wave'
 import { clamp, mix, rng, TAU } from '../core/math'
 import { $, all, label } from '../ui/menu'
 import { icon } from '../ui/icons'
-import { frontId, hitCrest, optionsFor, paintForecast, refreshMark, type Mark, type Projection, type Patch } from '../sea/forecast'
+import { frontId, hitCrest, WaveSearch, paintForecast, refreshMark, type Mark, type Projection, type Patch } from '../sea/forecast'
 import { lights, nearestLight, gateImage } from '../sea/gates'
 import { nearestPassage } from '../tide/passage'
 import { islands, closest, centerX, centerZ, sandbar, shoreDistance, type Island } from './shore'
@@ -57,23 +57,18 @@ export class Atlas{
   private width=0
   private height=0
   route?:Point
-  waiting=false
-  private checkAt=0
-  get following(){return this.waiting||this.route?.id===frontId}
-  reset(){this.route=undefined;this.waiting=false}
-  private scout(a:SurfState){
-    this.checkAt=a.seaTime+.284
-    const best=optionsFor(a).find(p=>p.canReach&&(p.mark.left??0)>.85)
-    if(!best)return false
-    this.route={...best.mark}
-    this.waiting=false
-    return true
-  }
+  private search=new WaveSearch()
+  get next(){return !this.route&&!this.search.active?this.search.mark:undefined}
+  get waiting(){return this.search.active&&!this.route}
+  get following(){return this.search.active||this.route?.id===frontId}
+  reset(){this.route=undefined;this.search.clear()}
   seek(a:SurfState){
     if(this.following){this.reset();return '已停止寻浪'}
-    this.route=undefined
-    this.waiting=true
-    return this.scout(a)?'':'附近的浪快收了，正在等下一道'
+    this.reset()
+    this.search.active=true
+    this.search.step(a)
+    this.route=this.search.mark
+    return this.route?'':'正在寻找下一道浪'
   }
   nextWave(a:SurfState){
     const index=this.patches.findIndex(r=>r.mark.front===this.points[this.selected]?.front)
@@ -88,11 +83,14 @@ export class Atlas{
   }
   tick(a:SurfState){
     if(!a.free)return ''
-    if(this.following&&(a.locked||a.hunt)){this.reset()}
-    if(this.waiting&&a.seaTime>=this.checkAt&&this.scout(a))return '发现'+this.route!.title
+    if(this.following&&(a.hunt||a.locked&&!this.search.active))this.reset()
+    if(!this.route||this.search.active){
+      this.search.step(a)
+      if(this.search.active)this.route=this.search.mark
+    }
     const p=this.route
     if(a.hunt&&a.outcome>0)record(this.escaped,moonLog,a.island)
-    if(p?.id===frontId){
+    if(p?.id===frontId&&!this.search.active){
       if(!refreshMark(p,a)){this.route=undefined;return '浪口合拢了'}
     }
     if(p?.id===pinId&&hypot(p.x-a.x,p.z-a.z)<5.74){
@@ -155,7 +153,7 @@ export class Atlas{
     this.routeInk(a)
   }
   sail(){
-    this.waiting=false
+    this.reset()
     this.route={...this.points[this.selected]}
     return this.route.title
   }

@@ -1,7 +1,8 @@
 // Operate the single offline file via real buttons and ordinary keys.
-// Fix one draw at launch for repeatable weather. No clock changes,
-// scene access, controller injection or game-side development hooks.
+// Use the public sea link (or a fixed weather draw for touring).
+// No clock changes, scene access, controller injection or dev hooks.
 import { chromium, webkit } from 'playwright'
+import { trimSeed, boostSeed } from './carve-line.mjs'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -18,7 +19,7 @@ const browser=apple?await webkit.launch():await chromium.launch({
 const errors=[]
 async function exercise(kind,width,height){
   const mobile=kind==='touch'||kind==='wide',tour=kind==='tour'
-  const runOn={clockwise:306,counter:246,against:34}[kind]
+  const runOn={clockwise:trimSeed,counter:boostSeed,against:274}[kind]
   const seed=runOn??(kind==='wait'?481:kind==='touch'?27:kind==='wide'?12:16)
   const p=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile,
     deviceScaleFactor:mobile||process.env.UHD?2:1,offline:!apple})
@@ -26,7 +27,7 @@ async function exercise(kind,width,height){
   p.on('pageerror',e=>errors.push(e.message))
   p.on('console',m=>{if(m.type()==='error'||/Shader Error|INVALID_OPERATION|声音加载未完成/.test(m.text()))errors.push(m.text().slice(0,420))})
   await p.route(/^https?:/,r=>{errors.push(r.request().url());return r.abort()})
-  await p.addInitScript(seed=>{
+  if(tour)await p.addInitScript(seed=>{
     window.addEventListener('click',e=>{
       if(!e.target.closest('#start,#tour'))return
       const original=Math.random
@@ -45,7 +46,7 @@ async function exercise(kind,width,height){
   const none=()=>p.waitForSelector('#game:not(.pursuing)')
   const label=async()=>[await read('#task'),await read('#range'),await read('#pursuer')]
   try{
-    await p.goto(app)
+    await p.goto(tour?app:app+'?sea='+seed)
     await mode('menu')
     assert.equal(await p.evaluate(()=>typeof window.tide),'undefined')
     await hit(tour?'#tour':'#start')
@@ -55,6 +56,10 @@ async function exercise(kind,width,height){
       // the player chooses to climb.
       await p.keyboard.down('w')
       if(kind==='against'){
+        // Turn off the launch reef towards a breaking outlet offshore.
+        await p.keyboard.down('d')
+        await p.waitForTimeout(970)
+        await p.keyboard.up('d')
         await p.waitForFunction(()=>document.querySelector('#hint.show')?.textContent.includes('出浪口'))
         await shot('warning')
         await cue('miss')
@@ -71,7 +76,7 @@ async function exercise(kind,width,height){
         console.log('Full throttle into the outlet, washed out at',low,'km/h, no lap')
       }else{
         const [lip,direction]=kind==='clockwise'?['左壁 ↻','a']:['右壁 ↺','d']
-        await p.waitForFunction(s=>document.querySelector('#hint.show')?.textContent.includes(s),lip)
+        await p.waitForFunction(s=>document.querySelector('#hint.show')?.textContent.includes(s),'进浪后按 '+direction.toUpperCase())
         await shot('entry')
         await cue('loop')
         assert.ok((await read('#detail')).includes(lip))
@@ -127,15 +132,21 @@ async function exercise(kind,width,height){
     }
     if(kind==='wait'){
       await seek()
-      await p.waitForFunction(()=>/寻找下一道浪/.test(document.querySelector('#hint').textContent))
+      await mark()
+      const first=await label()
+      await p.keyboard.down('w')
+      await cue('loop')
       await none()
       await shot('waiting')
-      await p.keyboard.down('w')
+      await cue('exit')
       await mark()
       const next=await label()
+      assert.notDeepEqual(first,next)
+      await seek()
+      await none()
       assert.match(next[0],/[↻↺]/)
       await p.keyboard.up('w')
-      console.log('An upcoming opening was marked',...next)
+      console.log('Search resumed at the next opening and could be cancelled',...next)
       return
     }
     if(mobile)await p.waitForSelector('#seekWave[aria-pressed=false]')
@@ -220,4 +231,7 @@ try{
   if(run('against'))await exercise('against',1540,866)
   assert.deepEqual(errors,[])
   console.log(engine,browser.version(),'no application, graphics or network errors')
-}finally{await browser.close()}
+}finally{
+  await browser.close()
+  if(process.connected)process.disconnect()
+}

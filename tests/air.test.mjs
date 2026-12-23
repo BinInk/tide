@@ -192,7 +192,7 @@ test('a timed release boosts real speed while an over-rotation clears the chain 
 
 test('three linked launches steer into fresh moving water independently of refresh rate, then expire on braking',()=>{
   function take(rate){
-    const {a,step,sim}=setup(27)
+    const {a,step,sim}=setup(28)
     const clock=new Ticker()
     for(let frame=0;frame<rate*25;frame++)clock.advance(1/rate,()=>{
       const go=a.freestyle&&a.airClock<.36

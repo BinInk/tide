@@ -5,7 +5,9 @@ import { clamp, TAU } from '../core/math'
 import type { Stats } from '../core/game'
 import type { SurfState } from '../levels/wave'
 import { $, label } from '../ui/menu'
-import { turnGap } from '../cove/pursuit'
+import { bearing, turnGap } from '../cove/pursuit'
+import { releaseBearing } from '../cove/navigation'
+import type { Mark } from '../sea/forecast'
 import { beach } from '../cove/shore'
 
 type Pad='gamepad'|'touch'|'keyboard'
@@ -129,11 +131,28 @@ export function channelHint(a:SurfState,pad:Pad){
   return '前方有岸　'+(flying?'落水后':'')+dir+' 切回外海'
 }
 
-export function ridingHint(a:SurfState,pad:Pad){
+export function ridingHint(a:SurfState,pad:Pad,next?:Mark){
   const channel=channelHint(a,pad)
   if(channel)return channel
+  // A short cue during descent gives the player time to plan the next
+  // carve. Do not instruct them to turn while a trick is still active.
+  if(next&&!next.bypass&&!a.land&&!a.backwash&&!a.hunt){
+    const dx=next.x-a.x,dz=next.z-a.z
+    const angle=turnGap(bearing(dx,dz)-(a.freestyle?a.keel:releaseBearing(a)))
+    const range=Math.hypot(dx,dz)
+    if(range>9&&range<150&&Math.abs(angle)<1.41){
+      // The bearing to a nearby point swings rapidly even when a board
+      // will pass through the opening. Do not ask for a last-second swerve.
+      if(Math.abs(angle)<.11||Math.abs(angle)<.62&&Math.abs(Math.sin(angle)*range)<6.7)
+        return '下一道浪在正前方'
+      const left=angle<0
+      const direction=left?'左前方':'右前方'
+      const steer=pad==='keyboard'?(left?'按 A':'按 D'):(left?'向左':'向右')
+      return '浪口在'+direction+'　'+(a.freestyle?'落水后':'')+steer+' 转向'
+    }
+  }
   const controls=pad==='gamepad'?'左摇杆转体、前后翻　按住 A 抓板':pad==='touch'?'方向杆上下翻转　左右转体':'↑ ↓ 前后翻　← → 侧翻　A / D 转体　按住空格抓板'
-  if(a.freestyle)return a.airClock<.64&&a.airTotal<2?controls:''
+  if(a.freestyle)return a.timeLeft>.51&&a.airTotal<2?controls:''
   if(a.touchdown||a.catchAir||a.whitewater||a.backwash)return ''
   if(a.locked){
     if(a.stall)return '速度不够，顺着坡面滑回浪底'
@@ -152,8 +171,17 @@ export function ridingHint(a:SurfState,pad:Pad){
   if(a.ocean>0){
     const hunt=pad==='keyboard'?'J 寻浪　N 海图选浪':pad==='touch'?'轻点寻浪，也可在海图选浪':'按下左摇杆，海图选浪'
     if(a.opposed&&Math.abs(a.speed)>2.19)return '这是出浪口　绕到金羽一侧顺浪切入'
-    if(a.approaching&&a.waveDoor>.38&&a.window>0&&Math.abs(a.waveAcross)<23){
-      return (a.waveSide>0?'右壁 ↺':'左壁 ↻')+'　顺浪切入　'+a.window.toFixed(1)+' 秒'
+    if(a.approaching&&a.window>0&&Math.abs(a.waveAcross)<23){
+      const first=!a.rides&&a.window>2.35&&a.waveAlong<0
+      if(first&&(a.waveDoor>.38||a.seaTime<2.47&&a.waveAlong> -103)){
+        const rail=a.waveSide>0?(pad==='keyboard'?'按 D':'向右'):(pad==='keyboard'?'按 A':'向左')
+        const go=pad==='keyboard'?'W 加速':pad==='touch'?'按住加速':'RT 加速'
+        return go+'　进浪后'+rail+' 爬壁'
+      }
+      if(a.waveDoor>.38){
+        if(a.rides&&a.waveAlong> -20-.45*a.speed)return ''
+        return (a.waveSide>0?'右壁 ↺':'左壁 ↻')+'　顺浪切入　'+a.window.toFixed(1)+' 秒'
+      }
     }
     if(a.seaTime>.86&&a.seaTime<6.49&&!a.rides){
       return pad==='keyboard'?'A / D 转向　W 加速　'+hunt:hunt

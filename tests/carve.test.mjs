@@ -6,7 +6,7 @@ import { SurfSim } from '../src/levels/wave.ts'
 import { Navigator } from '../src/cove/navigation.ts'
 import { canPop, lipAt } from '../src/rush/lip.ts'
 import { Moment } from '../src/core/moment.ts'
-import { chapters, carveControls } from '../tools/carve-line.mjs'
+import { chapters, carveControls, trimSeed, boostSeed } from '../tools/carve-line.mjs'
 
 const pedal={...idle(),gas:1}
 const arc=a=>a.waveSide*a.coil
@@ -44,10 +44,10 @@ const up=a=>({steer:a.waveSide})
 
 test('coasting through either hand never earns a rotation, even at boost speed',()=>{
   const hands=new Set()
-  for(const seed of [3,243,306,246]){
+  for(const seed of [3,243,trimSeed,boostSeed]){
     const {a,events,track,entry}=along(seed,()=>pedal)
     hands.add(a.waveSide)
-    assert.ok(entry.speed>(seed===306?20:39))
+    assert.ok(entry.speed>(seed===trimSeed?20:39))
     assert.ok(track.length>120&&track.every(x=>!x.coil&&!x.railHeight&&!x.railSpeed&&!canPop(x)))
     assert.ok(a.waveAlong>=a.waveSpan&&!a.laps&&!a.pops&&!a.carves&&!a.highMark)
     assert.ok(!events.includes('dive')&&!events.includes('release'))
@@ -86,9 +86,9 @@ test('practice gives a late starter the same first wall and a continuous launch 
 })
 
 test('the same wall admits a continuous range of heights by pressure and by hold time',()=>{
-  for(const seed of [3,243,306,246]){
+  for(const seed of [3,243,trimSeed,boostSeed]){
     const results=[.16,.32,.46,.58].map(pressure=>{
-      const stop=seed===306?1.79:1.091
+      const stop=seed===trimSeed?1.79:1.091
       const {a}=along(seed,a=>({steer:a.railTime<stop?a.waveSide*pressure:0}))
       assert.ok(!a.laps&&!a.pops&&a.highMark>0)
       return a.highMark
@@ -108,7 +108,7 @@ test('the same wall admits a continuous range of heights by pressure and by hold
 })
 
 test('a partial rail releases onto the flared shoulder with no whitewater penalty or unearned cut',()=>{
-  for(const seed of [3,243,306,246]){
+  for(const seed of [3,243,trimSeed,boostSeed]){
     let last=0
     for(const pressure of [.26,.34,.43,.47]){
       const {a,track}=along(seed,a=>({steer:a.waveSide*pressure}))
@@ -130,7 +130,7 @@ test('a partial rail releases onto the flared shoulder with no whitewater penalt
 })
 
 test('letting go preserves momentum, changing rails cuts down sooner without reversing the peel',()=>{
-  for(const seed of [3,243,306,246]){
+  for(const seed of [3,243,trimSeed,boostSeed]){
     const turn=pressure=>{
       let release=-1
       const {a,track}=along(seed,(a,i)=>{
@@ -159,7 +159,7 @@ test('letting go preserves momentum, changing rails cuts down sooner without rev
 test('each cut has to earn its own height while the record keeps the larger peak',()=>{
   for(const ticks of [0,6,14,23,30,42,55]){
     let release=false,second=0
-    const {a,track}=along(306,a=>{
+    const {a,track}=along(trimSeed,a=>{
       if(a.railHeight>1.15)release=true
       return !release||a.carves&&++second<=ticks?up(a):pedal
     })
@@ -174,7 +174,7 @@ test('each cut has to earn its own height while the record keeps the larger peak
 
 test('a second pump can launch on the very same moving shoulder',()=>{
   let released=false,tapped=false
-  const {a,track,entry}=along(306,a=>{
+  const {a,track,entry}=along(trimSeed,a=>{
     if(!a.carves&&arc(a)>.63)released=true
     if(released&&!a.carves)return pedal
     const jump=!!a.carves&&arc(a)>.47&&!tapped
@@ -188,13 +188,13 @@ test('a second pump can launch on the very same moving shoulder',()=>{
 })
 
 test('insufficient speed stalls under a held uphill input, losing the crest cannot award tricks',()=>{
-  const slow=along(306,a=>({steer:a.waveSide,gas:0}))
-  const fast=along(306,up)
+  const slow=along(trimSeed,a=>({steer:a.waveSide,gas:0}))
+  const fast=along(trimSeed,up)
   assert.ok(slow.a.highMark>1&&slow.a.highMark<fast.a.highMark*.42)
   assert.ok(slow.track.some(a=>a.stall&&a.railSpeed<-1.3&&a.railHeight>.32&&!canPop(a)))
   assert.ok(!slow.a.laps&&!slow.a.pops&&!slow.a.freestyle&&!slow.a.streak)
   assert.ok(fast.a.highMark>7&&fast.a.whitewater&&!fast.a.laps&&!fast.a.pops)
-  const boost=along(246,up)
+  const boost=along(boostSeed,up)
   assert.ok(boost.a.laps===1&&!boost.a.pops&&arc(boost.a)===TAU)
   assert.equal(boost.events.filter(x=>x==='dive').length,1)
 })
@@ -217,7 +217,7 @@ test('the takeoff is an edge at a reachable lip, never a queued grant on a close
 })
 
 test('release height changes flight time and apex, the launch key cannot silently become an air trick',()=>{
-  for(const seed of [3,243,306,246]){
+  for(const seed of [3,243,trimSeed,boostSeed]){
     const launch=q=>{
       let pressed=-1
       const {a,step,track}=along(seed,(a,i)=>{

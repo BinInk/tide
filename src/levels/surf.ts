@@ -248,7 +248,7 @@ export class SurfWorld extends BaseWorld {
     const x=offset.x,y=offset.y,z=offset.z
     this.safeEye(offset)
     const m=this.env.moment
-    const w=smooth(0,.31,Math.max(Math.abs(m.orbit),m.sweep)*(1-smooth(.02,.82,this.first)))
+    const w=smooth(0,.31,Math.abs(m.orbit)*(1-smooth(.02,.82,this.first)))
     offset.x=mix(x,offset.x,w)
     offset.y=mix(y,offset.y,w)
     offset.z=mix(z,offset.z,w)
@@ -361,8 +361,7 @@ export class SurfWorld extends BaseWorld {
       fov=mix(52.6+st.power*5.21+inside*12.14+close*3.87+st.thrust*4.1+st.curl*.89,view.fov,freedom)
       roll=mix(-st.camLean*.132+st.curl*.008,view.roll,freedom)
     }
-    // During a long drop the ground and the lagged boom can be many
-    // metres apart. Keep the slow-motion orbit centred on the rider.
+    // Manual orbit uses the airborne rider as its pivot, even over a drop.
     const waist=mix(st.camHead+st.elevate,st.y,Math.max(.865*smooth(.01,.93,st.glideWeight),st.lipAir))
     this.pivot.y=mix(waist+mix(.76,.82,freedom),this.pivot.y,st.camRide)
     this.frame(freedom===1?view.eye:this.eye,freedom===1?view.aim:this.aim,fov,roll,dt,5.8+(this.settings.steady?0:4.5*st.kick),st.free?view.horizon.up:undefined)

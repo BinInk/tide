@@ -56,6 +56,7 @@ export class Currents {
   private approachHeight=0
   private axis=0
   private push=0
+  private preload=.083
   private held=0
   private cutHeight=0
   private cutsAtEntry=0
@@ -333,6 +334,13 @@ export class Currents {
         a.quality=a.touchdown=0
         return
       }
+      // A short hop can carry the rail through the open end before it
+      // makes contact. Once under the roof, stay on the lower sheet.
+      // This earns neither a ride nor a free turn up the wall.
+      if(a.front&&!a.hollow&&a.air>.03&&a.waveAlong> -7.6&&a.waveAlong< -5.8&&
+        a.swellUp>.97&&a.window>0&&!a.opposed&&!a.backwash&&a.speed>6.61&&
+        Math.cos(a.keel-a.waveYaw)>.88&&abs(a.waveAcross)<a.waveRadius*.81&&
+        a.y+.57<a.waveRadius*1.13&&a.ground<2.34)a.hollow=a.front
       if(!available||!canCatch(a)||a.hunt&&a.duration<6)return
     }else if(!available||this.lettingGo||this.waveDue>0||a.swellUp<.99999)return
     const d=waveAlong(a,a.x,a.z)
@@ -390,7 +398,13 @@ export class Currents {
   }
   ride(a:SurfState,dt:number,input:Controls){
     if(input.jump&&!this.push){
-      if(canPop(a)){this.push=.083;a.primed=1}
+      if(canPop(a)){
+        // At the edge of a fast folding shoulder the legs are already
+        // loaded. Release sooner instead of driving into the curtain.
+        this.preload=.083-.048*smooth(.29,.393,a.orbit)*smooth(16,32,a.speed)
+        this.push=this.preload
+        a.primed=1
+      }
       else a.missedPop=.46
     }
     a.railTime+=dt
@@ -520,7 +534,7 @@ export class Currents {
     }
     if(this.push){
       this.push=max(0,this.push-dt)
-      a.gather=.84*sin(Math.PI*this.push/.083)
+      a.gather=.84*(this.preload/.083)*sin(Math.PI*this.push/this.preload)
       if(!this.push){
         if(a.speed>=9.69&&q>.28&&q<2.64&&!a.stall&&lipAt(a)<3.11){
           if(!a.ocean)this.lettingGo=1

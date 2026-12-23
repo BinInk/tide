@@ -39,36 +39,28 @@ export function upTheLine(t,_state,turnAway=false){
   return {steer:!turnAway&&frame>=691?0:read(steer),gas:read(gas),brake:0,jump:false,slow:false,look:0,rear:false,view:0}
 }
 
-// After hitting the outlet, turn around the forecast outside shoulder
-// and catch the same crest from the inlet before the curtain falls.
-export const returnSeed=1008
-export const returnFront=107
-export const returnSeconds=20.1
+// Cut across the launch shoal to reach the offshore waves. The
+// recording uses ordinary held keys. Each boundary is a 60 Hz frame.
+export function offshore(t){
+  const f=Math.round(t*60)
+  return Number(f>=14&&f<56)
+}
+
+// After hitting the outlet, turn around the outside shoulder and
+// catch the same moving crest with less than a second to spare.
+export const returnSeed=105
+export const returnFront=125
+export const returnSeconds=19.84
 export function swingBack(t,a){
-  const knots=[
-    [0,0],[335,-1],[355,-0.400103],[360,0.189307],[365,0.372496],
-    [370,0.42033],[375,1],[395,0.623282],[400,0.384887],[405,0.268585],
-    [410,0.197458],[415,0.146796],[420,0.10862],[425,0.079104],[430,0.055963],
-    [435,0.037635],[440,0.022977],[445,0.011131],[450,0.001436],[455,-0.006616],
-    [460,-0.013416],[465,-0.019241],[470,-0.024316],[475,-0.02883],[480,-0.032927],
-    [485,-0.036709],[490,-0.04025],[495,-0.043611],[500,-0.046844],[505,-0.049983],
-    [510,-0.053025],[515,-0.055981],[520,-0.058976],[525,-0.062087],[530,-0.065341],
-    [535,-0.068731],[540,-0.072231],[545,-0.075877],[550,-0.079814],[555,-0.084159],
-    [560,-0.089013],[565,-0.094492],[570,-0.100725],[575,-0.107863],[580,-0.116126],
-    [585,-0.125852],[590,-0.13751],[595,-0.151716],[600,-0.169352],[605,-0.191816],
-    [610,1],[740,0.678965],[745,0.474866],[750,0.369859],[755,0.317342],
-    [760,0.301925],[765,0.330448],[768,0]
-  ]
+  const turns=[[469,-1],[487,1],[529,0],[631,-1],[637,0],[691,-1],[697,0],[715,1],[865,0]]
   const frame=Math.round(t*60)
-  let steer=0
-  for(const [f,v] of knots){if(frame<f)break;steer=v}
+  let steer=offshore(t)
+  for(const [f,v] of turns){if(frame<f)break;steer=v}
   if(a.locked)steer=a.waveSide
   const u=a.airClock
-  const ramp=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
-  const cork=Number(a.freestyle&&u>.04&&u<.503)
+  const cork=Number(a.freestyle&&u*a.timeLeft/Math.max(.00001,1-u)<.66)
   const grab=Number(a.freestyle&&u<.73)
   const jump=!!a.locked&&!a.primed&&a.coil*a.waveSide>1.51
   const slow=!!a.freestyle&&u>.16&&u<.43
-  const look=.997*ramp((t-5.29)/1.21)*ramp((12.68-t)/1.58)+.952*ramp((u-.05)/.113)*ramp((.952-u)/.17)
-  return {gas:1,steer,brake:0,jump,flip:0,cork,spin:0,grab,tweak:grab,slow,look,view:0,rear:false}
+  return {gas:1,steer,brake:0,jump,flip:0,cork,spin:0,grab,tweak:grab,slow,look:0,view:0,rear:false}
 }

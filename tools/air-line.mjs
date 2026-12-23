@@ -1,36 +1,27 @@
-// A continuous free surf. All three launches use normal controls, with
-// the same slow-motion and glance inputs available on the keyboard.
-export const airSeed=127
-export const airSeconds=27.6
+// Use real input times for each trick. A higher, longer launch should
+// leave more time to spot the landing, not hold a turn for longer.
+export const airSeed=12
+export const airSeconds=21.2
 
 export function line(t,a){
-  const ramp=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
-  const arc=(x,l,r,b)=>ramp((x-l)/b)*ramp((r-x)/b)
-  const n=a.pops,u=a.airClock
-  const jump=a.locked&&!a.primed&&a.coil*a.waveSide>1.53
+  const jump=!!a.locked&&!a.primed&&a.coil*a.waveSide>1.53
   const steer=a.locked?a.waveSide:0
-  let flip=0,cork=0,spin=0,grab=0,tweak=0,slow=false,look=0
-  if(a.freestyle){
-    if(n===1){
-      flip=u>.079&&u<.431?-1:0
-      grab=Number(u<.677);tweak=grab
-      slow=u>.105&&u<.412
-      look=.283*arc(u,.054,.63,.191)
-    }else if(n===2){
-      cork=u>.03&&u<.41?-1:0
-      spin=u>.171&&u<.55?-1:0
-      grab=Number(u<.819)
-      slow=u>.19&&u<.351
-      look=.84*ramp((u-.028)/.144)*ramp((.71-u)/.222)
-    }else{
-      flip=u>.023&&u<.735?1:0
-      grab=Number(u<.81)
-      slow=u>.188&&u<.437
-      look=.49*arc(u,.009,.763,.211)
+  const n=a.pops,f=a.airClock
+  const elapsed=f*a.timeLeft/Math.max(.00001,1-f)
+  const air=a.freestyle&&n<=3
+  let flip=0,cork=0,spin=0
+  const grab=Number(air&&f<.825)
+  const tweak=Number(grab&&n===1&&f<.75)
+  const slow=!!(air&&f>.21&&f<.342)
+  if(air){
+    if(n===1&&elapsed>.127&&elapsed<.769)flip=-1
+    if(n===2){
+      if(elapsed>.061&&elapsed<.776)spin=-1
+      if(elapsed>.147&&elapsed<.852)cork=-1
     }
+    if(n===3&&elapsed>.046&&elapsed<1.381)flip=1
   }
-  const view=t>18.28&&t<22.31?2:t>.86&&t<2.91||n===1&&!a.freestyle&&!a.celebrate||n===2&&a.freestyle?1:0
-  return {gas:1,brake:0,steer,jump,spin,flip,cork,grab,tweak,slow,look,view,rear:false}
+  return {gas:1,brake:0,steer,jump,spin,flip,cork,grab,tweak,slow,view:0,look:0,rear:false}
 }
 
 // Follow one crest in world space from the line-up through the whitewater.

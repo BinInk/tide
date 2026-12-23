@@ -1,12 +1,16 @@
 // Each chapter is a fresh play from the same spawn. No position, velocity,
 // clock or wave overrides. The returned inputs can all be made on a keyboard.
+// The two free-sea recordings cross the launch shoal at different
+// angles. One misses the feather, the other catches it at full speed.
+export const trimSeed=1004
+export const boostSeed=2
 export const chapters=[
   {id:'straight',title:'贴着浪底穿过去',seed:243,practice:true,from:2.43,seconds:4.03},
   {id:'ease',title:'松开方向，自然回落',seed:243,practice:true,from:3.29,seconds:4.55},
   {id:'cut',title:'反打方向，压板下切',seed:243,practice:true,from:3.29,seconds:4.23},
-  {id:'slow',title:'速度不够，滑回浪底',seed:306,from:5.97,seconds:4.77},
-  {id:'low',title:'低处点按空格起跳',seed:306,from:6.12,seconds:4.32},
-  {id:'high',title:'冲到浪唇，起跳抓板',seed:306,from:6.12,seconds:6.91},
+  {id:'slow',title:'速度不够，滑回浪底',seed:trimSeed,from:3.68,seconds:4.77},
+  {id:'low',title:'低处点按空格起跳',seed:trimSeed,from:3.84,seconds:4.32},
+  {id:'high',title:'冲到浪唇，起跳抓板',seed:trimSeed,from:3.84,seconds:6.91},
   {id:'portrait',title:'初晴',seconds:3.22}
 ]
 export function carveControls(id){

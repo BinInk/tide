@@ -18,7 +18,13 @@ const one=(n:number)=>clamp(n,-1,1)
 const dry=(x:number,z:number)=>ground(x,z)
 const steeringLoss=14.6
 const angularLoss=(a:SurfState)=>11.6+3.74*a.land
-const responseToSteering=(a:SurfState)=>mix(2.32-.819*smooth(2,19,abs(a.speed))+.33*a.brake,3.04-.563*a.power,a.land)
+function responseToSteering(a:SurfState){
+  // Past planing speed the old yaw cap let the turn radius double
+  // during a boost. Retain the same fine control at cruising speed.
+  const speed=abs(a.speed)
+  const carve=a.ocean>0?.38*smooth(22,42,speed):0
+  return mix(2.32-.819*smooth(2,19,speed)+carve+.33*a.brake,3.04-.563*a.power,a.land)
+}
 // Remaining integral of a damped unit impulse after releasing a control.
 // Freeze speed and slope for the short coast. The turn law contains both
 // steer and steer*abs(steer), so the latter decays at twice the rate.
@@ -211,7 +217,8 @@ export class Navigator {
       const fold=curl(a.s,a.time-a.tideOffset,a.reefBand)*(1-a.pass)
       across*=1-smooth(.091,.26,fold)*smooth(2.53,3.21,u0)
     }
-    a.u=fade?mix(a.u+across,chartU(chartX(a.u)+across),fade):a.u+across
+    const tangent=this.lip?1:fade
+    a.u=tangent?mix(a.u+across,chartU(chartX(a.u)+across),tangent):a.u+across
     let sample=sampleSea(a.u,a.s,a)
     if(fade===1&&!a.whitewater&&!a.backwash&&!a.height&&!a.land&&
        abs(sample.y-a.ground)>dt*9&&abs(distance)>.016){

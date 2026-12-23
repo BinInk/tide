@@ -25,6 +25,10 @@ const hint=$('#hint')
 const rewind=$<HTMLInputElement>('#rewind')
 const replay=$<HTMLButtonElement>('#replay')
 const fullscreen=()=>document.fullscreenElement
+// A shared free-surf link can revisit the weather from a recording.
+// No controls, view settings or progress are read from the URL.
+const seaParam=new URLSearchParams(location.search).get('sea')
+const sharedSea=seaParam&&/^\d{1,10}$/.test(seaParam)&&Number(seaParam)<4294967296?Number(seaParam):undefined
 const prevFrame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
 
 class Tide implements Receiver{
@@ -75,7 +79,7 @@ class Tide implements Receiver{
       }
       const live=riding&&!w.stats.ending
       if(live&&this.touring&&input.commanded)this.takeControl()
-      const line=live&&this.touring?this.pilot.sample(w.sim.state,this.settings.steady):null
+      const line=live&&this.touring?this.pilot.sample(w.sim.state):null
       if(line){
         this.jump||=line.jump
         w.view=line.view
@@ -147,7 +151,8 @@ class Tide implements Receiver{
   }
   private setOff(fromShore:boolean,tour=false,chase=false,practice=false,repeat=false){
     this.practice=practice&&this.settings.surges
-    const seed=this.practice&&repeat?this.practiceSeed:Math.floor(Math.random()*4294967296)
+    const shared=!this.practice&&!tour&&!chase?sharedSea:undefined
+    const seed=this.practice&&repeat?this.practiceSeed:shared??Math.floor(Math.random()*4294967296)
     if(this.practice)this.practiceSeed=seed
     this.touring=tour;this.pilot=new SeaTour();this.jump=false
     root.classList.toggle('touring',tour)
@@ -188,9 +193,10 @@ class Tide implements Receiver{
     seek.setAttribute('aria-pressed',String(seeking))
     label('#seekWave .verb',this.atlas.waiting?'等浪中':seeking?'取消':'寻浪')
     const moving=!!(a.locked||a.freestyle)
-    const instruction=moving?ridingHint(a,device):this.atlas.waiting?(this.isTouch?'正在寻找能赶上的浪口':'正在寻找下一道浪　再按 J 取消'):
+    const next=this.world.nav.rear?undefined:this.atlas.next
+    const instruction=moving?ridingHint(a,device,next):this.atlas.waiting?(this.isTouch?'正在寻找能赶上的浪口':'正在寻找下一道浪　再按 J 取消'):
       this.atlas.route?.bypass?'跟箭头绕开浪尾，再顺着卷向切入':
-      this.world.nav.rear||this.atlas.route&&!a.opposed?null:ridingHint(a,device)
+      this.world.nav.rear||this.atlas.route&&!a.opposed?null:ridingHint(a,device,next)
     let text=''
     if(this.settings.hints){
       if(this.touring){
@@ -503,7 +509,7 @@ class Tide implements Receiver{
     if((act==='settings'||act==='guide')&&['menu','playing','pause'].includes(mode)){this.open(act);return}
     if((act==='find'||act==='seek')&&mode==='playing'){
       const a=this.world.sim.state
-      if(!a.hunt&&a.ocean>0&&!a.locked&&!a.whitewater){
+      if(!a.hunt&&a.ocean>0&&(this.atlas.following||!a.locked&&!a.whitewater)){
         if(this.touring)this.takeControl()
         const message=this.atlas.seek(a)
         this.readAt=0;this.routeHintUntil=0
