@@ -32,6 +32,17 @@ async function open(width,height,mobile=false){
   assert.equal(await p.evaluate(()=>typeof window.tide),'undefined')
   return {p,mode,action,shot,key}
 }
+// A free ocean point can now contain a travelling crest. Sample
+// neighbouring open water without accepting a wave as a custom pin.
+async function pinOpenWater(p,sheet,touch=false){
+  for(const [u,v] of [[.278,.87],[.278,.92],[.36,.89],[.34,.95],[.29,.78],[.38,.8],[.21,.83],[.55,.93]]){
+    const x=sheet.x+sheet.width*u,y=sheet.y+sheet.height*v
+    if(touch)await p.touchscreen.tap(x,y)
+    else await p.mouse.click(x,y)
+    if(await p.innerText('#isleLabel strong')==='海上标记')return
+  }
+  assert.fail('No free chart pin could be placed')
+}
 async function chart(){
   const {p,key,mode,shot,action}=await open(1344,756)
   await p.click('#start');await mode('playing')
@@ -40,7 +51,7 @@ async function chart(){
   const sheet=await p.locator('#sheet').boundingBox()
   await p.mouse.click(sheet.x+.74*sheet.width,sheet.y+.85*sheet.height)
   assert.equal(await p.innerText('#isleLabel strong'),'潮汐岛')
-  await p.mouse.click(sheet.x+.278*sheet.width,sheet.y+.87*sheet.height)
+  await pinOpenWater(p,sheet)
   assert.equal(await p.innerText('#isleLabel strong'),'海上标记')
   await action('sail');await mode('playing')
   await p.waitForSelector('#game.pursuing #pursuit.sailing')
@@ -229,7 +240,7 @@ async function touch(){
   await p.waitForSelector('#game:not(.pursuing)')
   await action('chart','#top');await mode('chart')
   const sheet=await p.locator('#sheet').boundingBox()
-  await p.touchscreen.tap(sheet.x+.278*sheet.width,sheet.y+.87*sheet.height)
+  await pinOpenWater(p,sheet,true)
   assert.equal(await p.innerText('#isleLabel strong'),'海上标记')
   await p.setViewportSize({width:390,height:844})
   await p.waitForTimeout(200)

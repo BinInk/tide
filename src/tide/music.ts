@@ -1,15 +1,15 @@
 import type { Settings } from '../core/catalog'
-import type { Cue, Effects, Encounter } from '../core/game'
+import type { Cue, Effects, Encounter, RushCue } from '../core/game'
 import { clamp } from '../core/math'
 
 export async function loadTracks(ctx:BaseAudioContext){
   async function master(key:string){
-    const res=await fetch(ASSETS[key+'.mp3'])
+    const res=await fetch(ASSETS[key+'.mp3']??'art/sound/'+key+'.mp3')
     if(!res.ok)throw Error('无法读取声音文件 '+key)
     return ctx.decodeAudioData(await res.arrayBuffer())
   }
-  const [music,ocean,halo,spirit,steps]=await Promise.all(['dusk','break','halo','spirit','steps'].map(master))
-  return {music,ocean,halo,spirit,steps}
+  const [music,ocean,halo,spirit,steps,rush]=await Promise.all(['dusk','break','halo','spirit','steps','rush'].map(master))
+  return {music,ocean,halo,spirit,steps,rush}
 }
 type Tracks=Awaited<ReturnType<typeof loadTracks>>
 const toward=(param:AudioParam,v:number,time:number,k:number)=>param.setTargetAtTime(v,time,k)
@@ -119,6 +119,31 @@ export class TideMixer {
     node.start(t,start,span-.01)
     node.onended=()=>{node.disconnect();level.disconnect()}
   }
+  // Keep the two soft, pitched replies on the score bus. As the board
+  // rolls, the low surf first lifts on one ear and falls on the other.
+  rush(cue:RushCue,side:number){
+    if(!this.state||!this.settings.sound)return
+    const t=this.t
+    if(t-(this.last[cue]??-5)<.38)return
+    this.last[cue]=t
+    const clips={feather:[0,3,.56,.129],rise:[3,2.5,.38,.429],
+      dive:[5.5,2,.317,-.514],release:[7.5,3.5,.484,-.091]}
+    const [offset,span,weight,angle]=clips[cue]
+    const node=this.ctx.createBufferSource()
+    node.buffer=this.clips.rush
+    const level=this.ctx.createGain()
+    const channel=cue==='rise'||cue==='dive'?this.ambience:this.music
+    const pan=this.ctx.createStereoPanner?.()
+    node.connect(level)
+    if(pan){
+      pan.pan.setValueAtTime(angle*side,t)
+      toward(pan.pan,0,t+.172,.452)
+      level.connect(pan).connect(channel)
+    }else level.connect(channel)
+    level.gain.value=weight
+    node.start(t,offset,span-.012)
+    node.onended=()=>{node.disconnect();level.disconnect();pan?.disconnect()}
+  }
   step(power:number,shore:number){
     if(!this.state||!this.settings.sound||this.settings.effects<=0)return
     const t=this.t
@@ -144,6 +169,23 @@ export class TideMixer {
   trigger(cue:Cue,strength=1){
     if(!this.state||!this.settings.sound||this.settings.effects<=0)return
     const t=this.t
+    if(cue==='chain'){
+      if(t-(this.last.chain??-10)<1.21)return
+      this.last.chain=t
+      // A short, quiet fifth above the existing wind chime. Fade it back
+      // into the score before the sound of the following breaker.
+      const note=this.ctx.createBufferSource(),envelope=this.ctx.createGain()
+      note.buffer=this.clips.rush
+      note.playbackRate.value=1.5
+      note.connect(envelope).connect(this.music)
+      envelope.gain.setValueAtTime(0,t)
+      envelope.gain.linearRampToValueAtTime(.47*strength,t+.106)
+      envelope.gain.setTargetAtTime(0,t+.39,.29)
+      envelope.gain.linearRampToValueAtTime(0,t+1.79)
+      note.start(t,0,2.83)
+      note.onended=()=>{note.disconnect();envelope.disconnect()}
+      return
+    }
     if(t-(this.last[cue]??-10)<.53)return
     this.last[cue]=t
     const amount=cue==='turn'?.23:cue==='landing'?.447:cue==='jump'?.136:cue==='barrel'?.201:0
@@ -221,6 +263,7 @@ export class TideSound implements Effects {
     this.play?.resume()
   }
   trigger(cue:Cue,gain=1){this.play?.trigger(cue,gain)}
+  rush(cue:RushCue,side:number){this.play?.rush(cue,side)}
   encounter(event:Encounter){
     if(this.play)this.play.encounter(event)
     else if(this.started)this.intro=event

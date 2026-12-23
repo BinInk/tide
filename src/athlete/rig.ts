@@ -304,8 +304,9 @@ export class Rig {
     const shoulder=this.shoulders[i]
     const dir=this.a.subVectors(target,shoulder)
     const length=dir.length()
-    if(length>.598){
-      const reach=.598+.033*Math.tanh((length-.598)/.033)
+    const limit=this.sport==='surf'?.509+.089*Number(fixedGrip):.598
+    if(length>limit){
+      const reach=limit+.033*Math.tanh((length-limit)/.033)
       shoulder.addScaledVector(dir,Math.min(.048,(length-reach)*(.68+.32*Number(fixedGrip)))/length)
       target.copy(shoulder).addScaledVector(dir,reach/length)
     }

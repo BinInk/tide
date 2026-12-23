@@ -1,4 +1,4 @@
-import { Vector4 } from 'three'
+import { Vector2, Vector4 } from 'three'
 import { dolphinClock } from './pod'
 import type { SurfState } from '../levels/wave'
 
@@ -11,6 +11,7 @@ export class Still{
   readonly wave:SurfState
   readonly glow=new Vector4()
   readonly aperture=new Vector4()
+  readonly hinge=new Vector2(0,1)
   readonly pod=dolphinClock()
   readonly wisp=new Float32Array(40*4)
   readonly feet=new Float32Array(32*4)

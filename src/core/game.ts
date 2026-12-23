@@ -7,13 +7,21 @@ export interface Controls {
   gas:number
   brake:number
   jump:boolean
+  // Continuous axes and pressure, independent of the one-shot jump edge.
+  spin?:number
+  flip?:number
+  cork?:number
+  grab?:number
+  tweak?:number
 }
 export const idle = (): Controls => ({steer:0, gas:0, brake:0, jump:false})
 export type Cue='turn'|'jump'|'landing'|'grip'|'pull'|'chain'|'barrel'|'goal'
+export type RushCue='feather'|'rise'|'dive'|'release'
 export type Encounter='breach'|'mist'|'first'|'second'|'open'|'caught'
 export interface Effects {
   encounter?(event:Encounter):void
   cross?():void
+  rush?(event:RushCue,side:number):void
   step?(power:number,shore:number):void
   trigger(event:Cue,strength?:number):void
   motion(speed:number,turn:number,air:number,texture:number,land?:number):void

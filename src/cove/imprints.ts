@@ -101,3 +101,4 @@ export class Footprints {
   }
   dispose(){this.mesh.geometry.dispose();this.mesh.material.dispose();this.target.dispose()}
 }
+

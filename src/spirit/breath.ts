@@ -198,3 +198,4 @@ export class Breath {
   restore(frame:Still){this.trace.set(frame.wisp)}
   show(a:SurfState){this.time.value=a.time*24%1}
 }
+

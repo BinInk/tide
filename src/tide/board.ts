@@ -65,7 +65,7 @@ const deckFragment=`
   ${waterBounce}
   ${directLight}
   varying vec3 pos,uvt,wp,wn;
-  uniform float hood,feet,grip;
+  uniform float hood,feet,grip,tweak;
   uniform vec3 ankles[2],knees[2],beamLocal;
   float shadeFromLeg(vec3 p,vec3 ankle,vec3 knee) {
     // Closest point on a segment to a ray in the direction of the sun.
@@ -130,8 +130,8 @@ const deckFragment=`
     shadow+=occlusion(p,vec2(-.106,.396),vec2(.119,.359));
     float occ=over*min(.954,.696*shadow)*feet;
     // The palm encloses the rail while the thumb presses the deck.
-    vec3 thumb=pos-vec3(.227,.056,-.075);
-    float wrap=length(vec2(pos.x-.267,max(0.,abs(pos.z)-.047)));
+    vec3 thumb=pos-vec3(.227,.056,-.075-.238*tweak);
+    float wrap=length(vec2(pos.x-.267,max(0.,abs(pos.z+.238*tweak)-.047)));
     float hand=.58*exp(-1743.*dot(thumb,thumb))+.47*exp(-912.*wrap*wrap);
     occ=1.-(1.-occ)*(1.-hand*grip*feet);
     float silhouette=max(shadeFromLeg(pos,ankles[0],knees[0]),shadeFromLeg(pos,ankles[1],knees[1]));
@@ -170,6 +170,7 @@ export class Shortboard {
   private readonly hood={value:0}
   private readonly feet={value:1}
   private readonly grip={value:0}
+  private readonly tweak={value:0}
   private readonly anchor:T.Group
   private readonly ankles=stance.map(p=>v3(...p))
   private readonly knees=[v3(),v3()]
@@ -188,7 +189,7 @@ export class Shortboard {
     this.anchor=group(root)
     const mat=new T.ShaderMaterial({
       vertexShader:boardVertex,fragmentShader:deckFragment,
-      uniforms:{...sky.uniforms,hood:this.hood,feet:this.feet,grip:this.grip,ankles:{value:this.ankles},knees:{value:this.knees},beamLocal:{value:this.beam}}
+      uniforms:{...sky.uniforms,hood:this.hood,feet:this.feet,grip:this.grip,tweak:this.tweak,ankles:{value:this.ankles},knees:{value:this.knees},beamLocal:{value:this.beam}}
     })
     root.add(new T.Mesh(deckShape(),mat))
     fins(root)
@@ -257,9 +258,15 @@ export class Shortboard {
     // The tether can trail through foam without vanishing behind a crest.
     const v=this.point.copy(p).applyQuaternion(this.root.quaternion)
     const x=v.x+a.x,s=a.s-v.z,y=v.y+a.y
-    const local=x+1.13-swell(s,a.time)
-    const u=local<0?local:Math.asin(clamp(local/waveRadius(s,a.time),0,.862))*3.16
-    const surface=wave(u,s,a.time,a.tideOffset),theta=Math.max(0,u/3.16)
+    if(a.ocean&&a.reefBand>.83){
+      const h=a.ground+(x-a.x)*(sin(a.yaw)*a.waterPitch+cos(a.yaw)*a.waterBank)
+        +(s-a.s)*(cos(a.yaw)*a.waterPitch-sin(a.yaw)*a.waterBank)
+      p.y+=amount*clamp(offset+h-y,-.19,.36)
+      return
+    }
+    const local=x+1.13-swell(s,a.time,a.reefBand)
+    const u=local<0?local:Math.asin(clamp(local/waveRadius(s,a.time,a.reefBand),0,.862))*3.16
+    const surface=wave(u,s,a.time,a.tideOffset,0,a.reefBand),theta=Math.max(0,u/3.16)
     const distance=(y-surface.y)*cos(theta)-(x-surface.x)*sin(theta)
     const up=this.normal
     const projection=Math.max(.45,up.y*cos(theta)-up.x*sin(theta))
@@ -268,17 +275,18 @@ export class Shortboard {
   update(a:SurfState,calf:T.Vector3,front:T.Vector3,view:number){
     this.feet.value=smooth(.84,.53,view)
     this.grip.value=smooth(.934,1,a.grab)
+    this.tweak.value=a.tweak
     this.knees[0].copy(front);this.knees[1].copy(calf)
     this.beam.copy(this.sky.light).lerp(this.sky.moon,this.sky.gates.light.w).normalize()
-      .applyQuaternion(this.relative.copy(this.root.quaternion).invert())
+      .applyQuaternion(this.relative.copy(this.root.parent!.quaternion).multiply(this.root.quaternion).invert())
     this.normal.set(0,1,0).applyQuaternion(this.root.quaternion)
     this.hood.value=a.curl
     const {points}=this.path
     const v=this.axis.copy(calf).sub(this.p.set(...stance[1])).normalize()
     this.anchor.position.copy(this.p).addScaledVector(v,.062)
     this.anchor.quaternion.setFromUnitVectors(this.out.set(0,1,0),v)
-    const tail=.167+.051*sin(5.2*a.time)+.117*a.lean
-    const lift=a.air*.126,back=1.112+.064*sin(a.time*4.2)
+    const tail=.167+.051*sin(5.2*a.time)+.117*a.lean+.114*a.air*Math.tanh(.13*a.yawRate)
+    const lift=a.air*(.126+.046*Math.tanh(.131*a.flipRate)),back=1.112+.064*sin(a.time*4.2)
     points[0].copy(this.anchor.position).add(this.p.set(-.033,0,.012))
     points[1].copy(points[0]).add(this.p.set(-.071,-.013,.111))
     points[2].set(-.21,.128,.688)
@@ -286,7 +294,7 @@ export class Shortboard {
     points[4].set(-tail,.037+lift,back)
     points[5].set(-.075-tail*.11,.027+lift*1.08,back+.069)
     points[6].set(.027+.023*sin(a.time*5.72),.079+.14*lift,1.053)
-    const water=(1-smooth(.009,.237,a.height))*(1-smooth(2.71,3.32,a.u))
+    const water=(1-a.camRide)*(1-smooth(.009,.237,a.height))*(a.ocean?1:1-smooth(2.71,3.32,a.u))
     if(water>0){
       this.afloat(a,points[3],.038,water*.69)
       this.afloat(a,points[4],.016,water)

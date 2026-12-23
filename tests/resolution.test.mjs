@@ -61,3 +61,4 @@ test('auto quality can recover from several slow windows without a permanent low
   pace(150,60)
   assert.equal(target,maxPhotoPixels)
 })
+

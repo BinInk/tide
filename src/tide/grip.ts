@@ -70,3 +70,4 @@ export function relaxedDigits(p:T.Vector3,n:T.Vector3){
   bend(.103-.009*small,.839+.11*small)
   p.z-=.296*(p.z+.034)*smooth(.081,.154,h)*(1-thumb)
 }
+

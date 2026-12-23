@@ -1,9 +1,12 @@
+import { look,palettes } from '../hero/look'
 import * as T from 'three'
+import { solve } from '../athlete/shapes'
 import type { Rig } from '../athlete/rig'
 import { smooth } from '../core/math'
 import { group, v3, Y } from '../world/graphics'
 import type { SurfState } from '../levels/wave'
 import type { TideSky } from './sky'
+import { fasten } from './fasten'
 import { suitFragment } from './suit'
 import { Outride } from './outride'
 import { Portrait } from '../hero/portrait'
@@ -32,6 +35,37 @@ const geometry=(data:ArrayBuffer)=>{
     }
     detail[2*i]=bytes[j+14];detail[2*i+1]=bytes[j+15]
   }
+  // Preserve the bone pivots while reshaping the shoulder cap, neck and
+  // sleeves. Fall off across the armhole to avoid a ridge at the seam.
+  for(let i=0;i<n;i++){
+    const j=i*3,h=pos[j+1]/scale+.85,x=pos[j],z=pos[j+2]
+    const segment=bone[i*4]
+    const sleeve=detail[i*2]/255
+    // Interpolate both seam allowances about the anatomical centre line.
+    // A vertex switching its dominant joint must not leave a cuff ridge.
+    const mid=Math.max(0,h-1.058)
+    const center=Math.sign(x)*scale*(.241-.301*mid+.53*Math.max(0,1.058-h))
+    const taper=smooth(1.08,1.279,h)*(1-smooth(1.348,1.411,h))
+    const upper=smooth(.88,1.162,h)*sleeve
+    pos[j]-=.039*taper*x*(1-sleeve)+.053*upper*(x-center)
+    pos[j+2]-=.045*upper*(z-.018)
+    const seat=smooth(.656,.831,h)*(1-smooth(.879,1.13,h))*(1-sleeve)
+    pos[j]-=seat*.044*x
+    pos[j+2]-=seat*.069*(z+.021)
+    // Model the neoprene over the kneecap and outside of the calf. Keep
+    // the sole and toes exactly on their original deck contact points.
+    if(h<.69&&sleeve<.14){
+      const cushion=smooth(.327,.45,h)*(1-smooth(.47,.623,h))
+      const shin=smooth(.108,.235,h)*(1-smooth(.29,.419,h))
+      pos[j]+=(x-Math.sign(x)*scale*.107)*(.063*cushion-.037*shin)
+      pos[j+2]-=.0048*cushion*smooth(.024,-.051,z)
+    }
+    if(segment<4){
+      const neck=smooth(1.323,1.394,h)
+      pos[j]*=1-.143*neck
+      pos[j+2]+=neck*(-.025-z)*.109
+    }
+  }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.BufferAttribute(pos,3))
   geo.setAttribute('boneNumber',new T.BufferAttribute(bone,4,false))
@@ -56,7 +90,35 @@ const geometry=(data:ArrayBuffer)=>{
     pos[j+2]+=(-.032-pos[j+2])*.257*f
     pos[j+1]+=.083*smooth(1.389,1.416,h)
   }
+  // Ease the trapezius into an elliptical neck. Sample the collar after
+  // this correction, including the part underneath the folded edging.
+  for(let i=0;i<n;i++){
+    const j=3*i,h=pos[j+1]/scale+.85
+    if(h<1.339||h>1.485||bone[4*i]>3)continue
+    const x=pos[j]/scale,z=pos[j+2]/scale+.022
+    const base=1-smooth(1.36,1.426,h)
+    const r=Math.hypot(x/(.0478+.011*base),z/(.0439+.0116*base))
+    const blend=smooth(1.34,1.396,h)*smooth(1.476,1.418,h)*smooth(1.9,1.31,r)
+    const s=1+blend*.886*(1/Math.max(.6,r)-1)
+    pos[j]*=s
+    pos[j+2]=scale*(s*z-.022)
+  }
   geo.setIndex(suit)
+  geo.computeVertexNormals()
+  // Raised seam allowances and a soft rolled edge on the wrist and
+  // ankle gaskets. Offset along the shell, then rebuild normals once.
+  for(let i=0;i<n;i++){
+    const j=i*3,x=pos[j]/scale,h=pos[j+1]/scale+.85,z=pos[j+2]/scale,arm=detail[2*i]/255
+    const bell=(d:number,w:number)=>Math.exp(-(d*d)/(w*w))
+    const sleeve=h-.439*(Math.abs(x)-.337)*arm
+    const yoke=h-(z<-.018?1.287:1.189)-.48*Math.abs(x)+(z<-.018?0:.051*Math.cos(21*x))
+    const shoulders=smooth(1.089,1.154,h)*(1-smooth(1.335,1.404,h))
+    const rise=(1-arm)*(.0028*bell(h-.966-.286*Math.abs(x)+.057*z,.009)+
+        .0019*shoulders*bell(yoke,.009)+.0026*bell(h-.147+.229*z,.013))+
+      .0048*arm*bell(sleeve-.893,.018)
+    if(rise<1e-5)continue
+    for(let k=0;k<3;k++)pos[j+k]+=geo.attributes.normal.array[j+k]*rise
+  }
   geo.computeVertexNormals()
   const closed=new Float32Array(n*3),turn=new Float32Array(n*3)
   const curl=new Float32Array(n*3),twist=new Float32Array(n*3)
@@ -97,6 +159,7 @@ const vertexShader=`
   attribute vec2 detail;
   attribute vec3 hooked,flex,relaxed,uncurl;
   uniform float flexion;
+  uniform vec3 palmL,palmR;
   uniform float grip;
   uniform vec4 rot[16],dual[16];
   varying vec3 rest,pWorld,nWorld;
@@ -115,6 +178,12 @@ const vertexShader=`
     r*=scale;t*=scale;
     vec3 delta=2.*(r.w*t.xyz-t.w*r.xyz+cross(r.xyz,t.xyz));
     vec3 p=rotateQ(r,position+grip*hooked+flexion*relaxed)+delta;
+    // A relaxed hand is slightly smaller than the first-person grip mesh.
+    // Keep the rail contact exact when the hand closes over the board.
+    if(joints.x==12||joints.x==15){
+      float blend=smoothstep(.012,.061,length(p-(joints.x==12?palmL:palmR)));
+      p=mix(p,joints.x==12?palmL:palmR,.084*blend*(1.-grip));
+    }
     vec3 n=rotateQ(r,normal+grip*flex+flexion*uncurl);
     pWorld=(modelMatrix*vec4(p,1.)).xyz;
     nWorld=mat3(modelMatrix)*n;
@@ -137,6 +206,18 @@ export class Athlete {
   private b=v3()
   private ax=v3()
   private to=v3()
+  private readonly palmL={value:v3()}
+  private readonly palmR={value:v3()}
+  private readonly bend=v3()
+  private readonly pole=v3()
+  // Retarget the shared gameplay skeleton to this model. Keep feet and
+  // wrists locked to the board and retain each joint's bend direction.
+  private fit(start:T.Vector3,mid:T.Vector3,end:T.Vector3,upper:number,lower:number){
+    const stretch=Math.max(0,start.distanceTo(end)-upper-lower+.004)*.5
+    return solve(this.bend,start,end,this.pole.subVectors(mid,start),upper+stretch,lower+stretch)
+  }
+  private dyes=palettes[0].map(()=>({value:v3()}))
+  private fair={value:0}
   private shoulderCam={value:false}
   private first=new Outride()
   private grip={value:0}
@@ -145,14 +226,16 @@ export class Athlete {
   private seat={value:v3()}
   private collar={value:v3()}
   constructor(private rig:Rig,sky:TideSky,data:ArrayBuffer){
+    const [ink,tide,pearl,sunset,detailGold]=this.dyes
     const mat=new T.ShaderMaterial({
       vertexShader,fragmentShader:suitFragment,
-      uniforms:{...sky.uniforms,rot:{value:this.real},dual:{value:this.dual},barrel:this.curl,
-        hipCenter:this.seat,collarPoint:this.collar,grip:this.grip,flexion:this.flexion,shoulderCam:this.shoulderCam}
+      uniforms:{...sky.uniforms,ink,tide,pearl,sunset,detailGold,fair:this.fair,rot:{value:this.real},dual:{value:this.dual},barrel:this.curl,
+        palmL:this.palmL,palmR:this.palmR,hipCenter:this.seat,collarPoint:this.collar,grip:this.grip,flexion:this.flexion,shoulderCam:this.shoulderCam}
     })
     const mesh=new T.Mesh(geometry(data),mat)
-    mesh.frustumCulled=false
-    rig.root.add(mesh)
+    const trim=new T.Mesh(fasten(mesh.geometry,scale),mat)
+    trim.frustumCulled=mesh.frustumCulled=false
+    rig.root.add(mesh,trim)
     this.head=group(rig.root)
     this.hair=new Portrait(this.head,sky)
   }
@@ -172,12 +255,14 @@ export class Athlete {
     this.anchor(index,start,this.q)
   }
   pose(st:SurfState,view:number){
+    this.fair.value=look.face
+    for(let i=0;i<5;i++)this.dyes[i].value.fromArray(palettes[look.suit][i])
     const inside=this.shoulderCam.value=view>=.76
     this.head.visible=!inside
     const r=this.rig,hip=r.hip,body=r.torso
     this.curl.value=st.curl
-    this.grip.value=inside?0:smooth(.907,1,st.grab)
-    this.flexion.value=(.114+.438*st.land+.374*st.pace)*(1-this.grip.value)
+    this.grip.value=inside&&!st.freestyle?0:smooth(.907,1,st.grab)
+    this.flexion.value=(.222+.232*st.land+.437*st.pace+.081*st.drive+.115*st.gather+.08*st.curl)*(1-this.grip.value)
     this.seat.value.copy(hip.position)
     this.anchor(0,hip.position,hip.quaternion)
     this.local.copy(hip.quaternion).slerp(body.quaternion,.49)
@@ -186,27 +271,38 @@ export class Athlete {
     this.a.copy(bind[2]).applyQuaternion(body.quaternion).add(hip.position)
     this.anchor(2,this.a,body.quaternion)
     this.a.copy(bind[3]).applyQuaternion(body.quaternion).add(hip.position)
+    this.a.add(this.b.set(0,.017,-.008).applyQuaternion(body.quaternion))
     this.collar.value.copy(this.a)
     this.anchor(3,this.a,r.head.quaternion)
     this.head.position.copy(this.a)
     this.head.quaternion.copy(r.head.quaternion)
-    this.hair.pose(st)
+    this.hair.pose(st,body.quaternion)
     for(let i=0;i<2;i++){
       const side=i?1:-1
-      const joint=r.joints[i],foot=r.feet[i],leg=4+3*i
+      const foot=r.feet[i],leg=4+3*i
       const thigh=this.a.set(side*.097,-.011,0).applyQuaternion(hip.quaternion).add(hip.position)
+      const joint=this.fit(thigh,r.joints[i],foot.position,.428,.422)
       this.link(leg,thigh,joint,hip.quaternion)
       this.local.copy(hip.quaternion).slerp(foot.quaternion,.59)
       this.link(leg+1,joint,foot.position,this.local)
       this.local.setFromAxisAngle(Y,side*.139).premultiply(foot.quaternion)
       this.anchor(leg+2,foot.position,this.local)
-      const shoulder=r.shoulders[i],elbow=r.joints[i+2],wrist=r.hands[i].position
+      const palm=i?this.palmR:this.palmL
+      const shoulder=r.shoulders[i],wrist=r.hands[i].position
+      const elbow=this.fit(shoulder,r.joints[i+2],wrist,.282,.263)
       const arm=10+3*i
       if(inside){
         const mounted=this.first
         mounted.place(st,r.root.quaternion,view,i)
+        if(i&&st.freestyle&&st.grab){
+          mounted.shoulder.lerp(shoulder,st.grab)
+          mounted.elbow.lerp(elbow,st.grab)
+          mounted.wrist.lerp(wrist,st.grab)
+          mounted.q.slerp(r.hands[i].quaternion,st.grab)
+        }
         this.link(arm,mounted.shoulder,mounted.elbow,mounted.q)
         this.link(arm+1,mounted.elbow,mounted.wrist,mounted.q)
+        palm.value.copy(mounted.wrist)
         this.anchor(arm+2,mounted.wrist,mounted.q)
         continue
       }
@@ -215,12 +311,15 @@ export class Athlete {
       this.link(arm+1,elbow,wrist,this.local)
       // Let the fingers trail below the forearm as it banks toward the wall.
       this.b.copy(south).applyQuaternion(this.q)
-      const turn=this.wrist.setFromUnitVectors(this.b,this.a.copy(this.b).lerp(south,.32-.179*st.land).normalize())
+      const turn=this.wrist.setFromUnitVectors(this.b,this.a.copy(this.b).lerp(south,.244-.117*st.land+.081*st.air).normalize())
       this.q.premultiply(turn)
+      const pitch=(1-st.land)*(-.34+.19*st.lean*side-.157*st.air+.063*st.drive)
+      this.q.multiply(this.wrist.setFromAxisAngle(Y,side*pitch))
       if(i&&st.grab>0)this.q.slerp(r.hands[i].quaternion,st.grab)
+      palm.value.copy(wrist)
       this.anchor(arm+2,wrist,this.q)
     }
-    this.seat.value.applyQuaternion(r.root.quaternion).add(r.root.parent!.position)
-    this.collar.value.applyQuaternion(r.root.quaternion).add(r.root.parent!.position)
+    this.seat.value.applyQuaternion(r.root.quaternion).applyQuaternion(r.root.parent!.quaternion).add(r.root.parent!.position)
+    this.collar.value.applyQuaternion(r.root.quaternion).applyQuaternion(r.root.parent!.quaternion).add(r.root.parent!.position)
   }
 }

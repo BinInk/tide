@@ -1,3 +1,6 @@
+import { looseCurls } from './curls'
+import { seaKnot, type Knot } from './plait'
+import { look } from './look'
 import * as T from 'three'
 import type { SurfState } from '../levels/wave'
 import type { TideSky } from '../tide/sky'
@@ -6,7 +9,7 @@ import { v3 } from '../world/graphics'
 
 const {cos,sin,pow,abs}=Math
 type Vec=T.Vector3
-type Knot=[number,number,number,number]
+
 const tie=v3(0,302,98)
 const crown=v3(0,192,-6)
 const toTie=v3(0,.744,.668).normalize()
@@ -14,6 +17,7 @@ function scalp(a:number,f:number,depth=0){
   const turn=Math.acos(clamp(cos(a),-1,1))
   const start=250+5.3*cos(a*5+.18)-34*smooth(.38,1.09,turn)
     -57*smooth(1.08,1.41,turn)-72*smooth(1.67,2.57,turn)+sin(9*a)*3.5
+    +21.4*Math.exp(-(((turn-1.422)/.207)**2))
   const h=Math.asin((start-192)/141)
   const p=v3(sin(a)*cos(h),sin(h),-cos(a)*cos(h))
   const theta=Math.acos(clamp(p.dot(toTie),-.9999,.9999))
@@ -26,10 +30,13 @@ function scalp(a:number,f:number,depth=0){
 
 // Swept locks use elliptical cross sections. A separate longitudinal
 // tangent gives broad anisotropic highlights along the arc of each curl.
-function shape(){
+function shape(style:number){
+  const loose=style===1
   const p:number[]=[],info:number[]=[],flow:number[]=[],ids:number[]=[]
+  const silk:number[]=[]
   const random=rng(4786)
   function at(v:Vec,t:Vec,color:number,uv:number,bend=0,mat=0){
+    silk.push(0,0,0)
     v.toArray(p,p.length);t.toArray(flow,flow.length);info.push(color,uv,bend,mat)
   }
   const link=(i:number,j:number,d:number)=>ids.push(i,i+d,j,j,i+d,j+d)
@@ -52,11 +59,12 @@ function shape(){
       const normal=v3().crossVectors(wide,tan).normalize()
       for(let j=0;j<=k;j++){
         const t=j/k*TAU
-        const spiral=t+f*(mat===1?-1.26:.097)
+        const spiral=t+f*(mat===1?-1.26:mat===4?-.61:.097)
         const rib=mat?1:1+.021*cos(spiral*6+f*2.42+offset)
         const v=mid.clone().addScaledVector(wide,r*rib*cos(spiral)).addScaledVector(normal,r*depth*rib*sin(spiral))
         const w=fan>0?pow(f,1.52)*fan:0
         at(v,tan,tone,offset+t,w,mat)
+        if(mat===4){silk[silk.length-3]=cos(spiral);silk[silk.length-2]=f}
         if(i<n&&j<k){
           const index=start+i*(k+1)+j
           link(index,index+1,k+1)
@@ -74,7 +82,7 @@ function shape(){
       link(index,index+1,columns+1)
     }
   }
-  for(let j=0;j<25;j++){
+  if(!loose)for(let j=0;j<25;j++){
     const a=TAU*(j+.132)/25
     const line:Knot[]=[]
     for(let i=0;i<=8;i++){
@@ -85,7 +93,14 @@ function shape(){
     }
     lock(line,.53,.64+random()*.462,0,0,23,10)
   }
+  if(loose)looseCurls(lock)
+  else if(style===2)seaKnot(lock)
+  else{
   // Hairline, swept forelock and soft flyaways by the ears.
+  lock([[-56,269,-69,4],[-40,257,-98,11],[-23,250,-114,12],
+    [3,245,-123,9],[31,235,-119,7],[62,219,-109,.5]],.73,.62,0,0,37,12,v3(0,0,-1))
+  lock([[-22,263,-103,1],[-31,252,-119,7],[-55,244,-112,9],
+    [-75,227,-96,10],[-96,197,-77,3],[-91,184,-74,.28]],.66,.73)
   lock([[-53,248,-94,5],[-33,281,-113,22],[2,285,-128,30],[34,252,-134,32],[65,231,-116,25],
     [96,220,-86,21],[112,197,-53,16],[119,168,-40,9],[133,148,-42,4],[149,143,-60,.3]],.78,1.01)
   lock([[-28,251,-111,4],[-14,293,-144,16],[20,277,-154,19],[46,243,-147,19],[85,222,-112,16],
@@ -169,9 +184,23 @@ function shape(){
       [-112+d*8,295+21*d,201,13.4],[-124+d*19,285+31*d,278,11],[-165+d*35,241+46*d,343,9],[-207+d*48,179+59*d,389,.16]],
       .139,1.,.61,1,33,10,v3(-1,.12,.051))
   }
+  }
+  if(loose){
+    // Blend adjacent roots into the same ellipsoidal crown.
+    for(let i=0;i<p.length;i+=3){
+      const h=p[i+1]
+      if(h<244)continue
+      const r=Math.sqrt((p[i]/137)**2+((h-193)/151)**2+((p[i+2]+1)/154)**2)
+      const limit=mix(1,1/Math.max(1,r),smooth(244,323,h)*.83)
+      p[i]*=limit
+      p[i+1]=193+(h-193)*limit
+      p[i+2]*=limit
+    }
+  }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
   geo.setAttribute('lockInfo',new T.Float32BufferAttribute(info,4))
+  geo.setAttribute('silk',new T.Float32BufferAttribute(silk,3))
   geo.setAttribute('fiber',new T.Float32BufferAttribute(flow,3))
   geo.setIndex(ids);geo.computeVertexNormals()
   return geo
@@ -194,34 +223,61 @@ function details(){
     }
   }
   for(const d of [-1,1]){
-    patch(30,36,(u,v)=>{
-      const theta=(u-.5)*Math.PI,phi=v*TAU,x=cos(theta)*cos(phi),y=sin(theta),z=cos(theta)*sin(phi)
-      const r=Math.hypot(.96*x,y)
-      const recess=Math.exp(-r*r*5.5)*smooth(.05,-.55,z)
-      const notch=Math.exp(-(((r-.681)*8)**2))*smooth(.3,-.62,z)
-      const sh=1.-recess*.54-.37*notch
-      return [v3(d*(97+19.7*x+5.2*z+y*4.9),149+30*y,-28+14.5*z-8.6*x+recess*11+notch*3),.693*sh,.242*sh,.114*sh,0]
+    // The ear opens out and a little forward. The helix rolls behind
+    // the shell, with two forks of the antihelix around the concha.
+    const shell=(along:number,up:number,out:number)=>v3(
+      d*(94.7+.563*along+.827*out+.083*up),151+up,-20.7+.827*along-.563*out+.113*up)
+    patch(47,72,(u,v)=>{
+      const phi=u*Math.PI,r=sin(phi),a=cos(TAU*v)*r,b=sin(TAU*v)*r
+      const bell=(x:number)=>Math.exp(-x*x)
+      const front=smooth(-.097,.24,cos(phi))
+      const curl=bell((r-.825)*10.66)*smooth(-.96,-.42,b)
+      const bowl=bell((a+.185)/.413)*bell((b+.062)/.483)
+      const arc=bell((a-.369+.38*b*b-.12*b)*8)*bell((b+.02)/.548)
+      const branch=bell((b-.34+.47*a)*9)*bell((a-.009)/.377)
+      const tragus=bell((a+.623)*5.97)*bell((b+.185)*4.13)
+      const lobe=bell((b+.729)*4.47)
+      const notch=bell((b+.369)*10)*bell((a+.475)*6)
+      const relief=4.31*curl-5.21*bowl+3.3*arc+2.71*branch+3.02*tragus+2.48*lobe-1.86*notch
+      const out=13.96*cos(phi)+relief*front
+      const form=shell(a*17.86*(1.+.248*b)-1.14*b,28.41*b,out)
+      const warmth=.733+.267*front+front*(.086*curl-.28*bowl-.16*notch)
+      return [form,.739*warmth,(.269-.06*bowl)*warmth,(.184-.05*bowl)*warmth,0]
     })
-    patch(16,20,(u,v)=>{
+    const stud=shell(-3.3,-20.4,13.1)
+    patch(16,24,(u,v)=>{
       const theta=(u-.5)*Math.PI,phi=v*TAU
-      return [v3(d*(101.5+5.61*cos(theta)*cos(phi)),129.3+5.61*sin(theta),-41.4+5.61*cos(theta)*sin(phi)),.991,.493,.051,1]
+      return [v3(d*5.74*cos(theta)*cos(phi),5.77*sin(theta),5.73*cos(theta)*sin(phi)).add(stud),.926,.479,.093,1]
+    })
+    patch(16,24,(u,v)=>{
+      const theta=(u-.5)*Math.PI,phi=v*TAU
+      return [v3(d*(3.03+3.78*cos(theta)*cos(phi)),3.8*sin(theta),-3.17+3.8*cos(theta)*sin(phi)).add(stud),.006,.447,.366,1]
+    })
+    patch(32,12,(u,v)=>{
+      const t=u*TAU,phi=v*TAU,r=5.77+1.21*cos(phi)
+      const along=cos(t)*r
+      const normal=1.25*sin(phi)
+      return [v3(d*(.811*along+.585*normal),-6.94+r*sin(t)*1.63,.585*along-.811*normal).add(stud),.949,.487,.125,1]
     })
   }
   const frame=v3(-.65,.144,-.761).normalize()
   const side=v3(-.761,0,.65).normalize(),up=v3().crossVectors(frame,side)
   for(let i=0;i<5;i++){
-    patch(21,13,(u,v)=>{
+    patch(32,24,(u,v)=>{
       const phi=TAU*(i/5+.052-.052*u+.014*sin(i*7))
       const sideway=(v*2-1)
       const w=pow(Math.max(.0001,sin(Math.PI*(u**1.28))),.584)
       const r=.016+u*(36.49+3.37*cos(i*5.28))
-      const x=sideway*(2.1*(1-u)+14.43*w)
-      const z=11.36*sin(u*2.3)+3.64*sideway*w+.93*sideway*sideway*w-2.7*sin(u*TAU)
-      const point=v3(-101,201.6,-80.4).addScaledVector(side,cos(phi)*r-sin(phi)*x)
+      const x=sideway*(1.61*(1-u)+15.24*w)
+      const fold=sideway+.17*sin(2.3*u)+.22*u
+      const z=12.97*sin(u*2.3)+5.15*sideway*w+2.31*sideway*sideway*w-3.51*sin(u*TAU)
+        +.57*w*cos(10*fold-.86*u)+.19*w*sin(18*fold+2.1*u)
+      const point=v3(-103,201.6,-84.4).addScaledVector(side,cos(phi)*r-sin(phi)*x)
         .addScaledVector(up,sin(phi)*r+cos(phi)*x).addScaledVector(frame,z)
-      const f=smooth(.067,.78,u+.237*abs(sideway))
-      const ao=.71+.29*smooth(.066,.45,u)
-      return [point,.931*ao,mix(.276,.817,f)*ao,mix(.001,.709,f*f)*ao,2]
+      const f=smooth(.164,.79,u+.196*abs(sideway))
+      const lip=smooth(.73,.987,sideway)
+      const ao=(.49+.51*smooth(.056,.582,u))*(.9+.095*sideway+.017*cos(37*fold))
+      return [point,(.87+.085*lip)*ao,mix(.181,.746,f)*ao,mix(.004,.563,f*f)*ao,2]
     })
   }
   const geo=new T.BufferGeometry()
@@ -233,10 +289,13 @@ function details(){
 
 const accessoriesVertex=`
   attribute vec4 paint;
+  uniform float flower;
   varying vec3 pWorld,nWorld;
   varying vec4 dye;
   void main(){
-    pWorld=(modelMatrix*vec4(position,1.)).xyz;
+    vec3 pos=position;
+    if(paint.w>1.5)pos+=vec3(-22.,8.,-32.)*max(0.,flower-1.)+vec3(6.,19.,5.)*smoothstep(1.5,2.,flower);
+    pWorld=(modelMatrix*vec4(pos,1.)).xyz;
     nWorld=normalize(mat3(modelMatrix)*normal);
     dye=paint;
     gl_Position=projectionMatrix*viewMatrix*vec4(pWorld,1.);
@@ -244,7 +303,7 @@ const accessoriesVertex=`
 `
 const accessoriesFragment=`
   uniform vec3 sun;
-  uniform float cover;
+  uniform float cover,flower,pale;
   uniform vec4 realms;
   varying vec3 pWorld,nWorld;
   varying vec4 dye;
@@ -257,12 +316,14 @@ const accessoriesFragment=`
     float light=cover*g*g;
     vec3 lit=vec3(.45,.483,.54)+sat(n.y*.54+.5)*vec3(.37,.282,.218)+light*vec3(.83,.582,.32);
     vec3 color=dye.rgb*lit;
+    if(flower<.5&&dye.w>1.5)discard;
     if(dye.w<.5){
+      color*=mix(vec3(.87,.82,.78),vec3(.713,.748,.851),pale);
       color+=rim*vec3(.857,.319,.089)*(.11+light);
     }else if(dye.w<1.5){
       float spot=pow(sat(dot(n,normalize(v+vec3(.45,.88,.26)))),38.);
-      color+=vec3(2.4,1.86,.83)*(spot+pow(sat(dot(n,normalize(v+sun))),21.));
-      color*=.749+.46*cos(n.y*9.);
+      color+=vec3(1.71,1.42,.83)*(spot+pow(sat(dot(n,normalize(v+sun))),21.));
+      color*=.72+.31*cos(n.y*8.64);
     }else{
       color=color*(.891-.21*light)+dye.rgb*(abs(dot(n,sun))*.071+.091*rim);
     }
@@ -272,28 +333,47 @@ const accessoriesFragment=`
   }
 `
 const vertexShader=`
-  attribute vec3 fiber;
+  attribute vec3 fiber,silk;
+  varying vec3 thread;
+  uniform vec3 inertia;
   attribute vec4 lockInfo;
   uniform vec3 trail;
+  uniform vec4 shoulders;
   uniform float clockTime;
   varying vec3 pWorld,nWorld,tWorld;
   varying vec4 dye;
   void main(){
     float f=lockInfo.z;
-    float phase=clockTime*6.1-4.8*f+.003*position.x;
+    thread=silk;
+    float phase=clockTime*5.7-5.9*f+.005*position.x+silk.z*.053;
     float ribbon=step(.5,lockInfo.w);
     vec3 shift=trail+(1.+1.46*ribbon)*vec3(19.*sin(phase),14.*cos(phase*.87),10.*cos(phase));
+    float twist=sin(phase+7.*silk.y+silk.z);
+    shift+=inertia*(.49+f*.81)+vec3(9.*twist,6.*twist,8.*sin(phase+.51*silk.z));
     vec3 p=position+f*shift;
+    vec3 direction=fiber+shift*f*.0029;
+    vec3 N=normal;
+    if(lockInfo.w<-.5){
+      float flex=1.-smoothstep(-81.,86.,position.y);
+      p.z-=f*max(0.,trail.z)*.9;
+      vec3 q=shoulders.xyz;
+      p+=2.*flex*cross(q,cross(q,p)+shoulders.w*p);
+      N+=2.*flex*cross(q,cross(q,N)+shoulders.w*N);
+      direction+=2.*flex*cross(q,cross(q,direction)+shoulders.w*direction);
+    }
     pWorld=(modelMatrix*vec4(p,1.)).xyz;
-    nWorld=normalize(mat3(modelMatrix)*normal);
-    tWorld=normalize(mat3(modelMatrix)*(fiber+shift*f*.0029));
+    nWorld=normalize(mat3(modelMatrix)*N);
+    tWorld=normalize(mat3(modelMatrix)*direction);
     dye=lockInfo;
     gl_Position=projectionMatrix*viewMatrix*vec4(pWorld,1.);
   }
 `
 const fragmentShader=`
   uniform vec3 sun;
-  uniform float cover;
+  uniform vec4 rideLight;
+  uniform float cover,ember;
+  uniform vec3 tint;
+  varying vec3 thread;
   uniform vec4 realms;
   varying vec3 pWorld,nWorld,tWorld;
   varying vec4 dye;
@@ -310,18 +390,27 @@ const fragmentShader=`
     float night=realms.w;
     float up=sat(.52+.48*n.y);
     float uv=dye.y*50.27;
-    float stria=(.081*cos(uv*.239)+.092*sin(uv)+.047*cos(uv*1.743))*(1.-smoothstep(.82,3.36,fwidth(uv)));
+    float stria=(.1*cos(uv*.239)+.143*sin(uv)+.076*cos(uv*1.743))*(1.-smoothstep(.82,3.36,fwidth(uv)));
     float fiber=1.+stria+.055*cos(uv*.161);
     float a=dot(normalize(t+.167*n),h);
     float b=dot(normalize(t-.144*n),normalize(v+vec3(.12,.92,.11)));
-    float glint=exp(-67.*a*a)+.341*exp(-11.*a*a);
+    float glint=exp(-38.*a*a)*.75+.341*exp(-9.*a*a);
     float fill=exp(-57.*b*b)*up*up;
     float shine=pow(sat(dot(n,h)),33.);
     vec3 color;
     if(dye.w>.5){
       vec3 cloth=dye.w>1.5?vec3(.951,.041,.018):vec3(1.03,.123,.011);
-      color=cloth*dye.x*(vec3(.59,.66,.87)*(.68+.58*up)+sunward*vec3(.88,.622,.33));
-      color+=vec3(.77,.514,.246)*(.216*fill+shine*sunward*.53+rim*.36);
+      vec3 gilt=vec3(.99,.621,.189);
+      float gold=step(2.5,dye.w)*(1.-step(3.5,dye.w));
+      if(dye.w>3.5){
+        float selvedge=1.-smoothstep(.039,.119,abs(abs(thread.x)-.83));
+        float hem=1.-smoothstep(.007,.022,abs(thread.y-.907));
+        gold=max(selvedge,hem);
+        cloth=vec3(.795,.042,.022)*(.76+.24*max(0.,1.-thread.x*thread.x));
+      }
+      cloth=mix(cloth,gilt,gold);
+      color=cloth*dye.x*(vec3(.49,.56,.67)*(.57+.5*up)+sunward*vec3(.66,.486,.29));
+      color+=vec3(.77,.514,.246)*(.113*fill+shine*sunward*(.29+gold*.71)+rim*.15);
     }else{
       color=vec3(.013,.004,.003)*(.64+.76*up)*dye.x;
       color+=vec3(.007,.009,.014)*up*up;
@@ -331,33 +420,79 @@ const fragmentShader=`
       color+=rim*vec3(.424,.148,.042)*sunward*(1.-.61*aa);
       color+=rim*vec3(.016,.021,.033)*(.42+.58*cover);
     }
+    if(dye.w<.5){
+      color*=tint;
+      vec3 sky=vec3(.031,.034,.061)*exp(-48.*b*b)*up*up;
+      float coarse=sin(dye.y*13.4+.84*cos(dye.y*23.15));
+      float fine=cos(dye.y*59.6+.69*coarse);
+      color+=sky*fiber*dye.x;
+      color*=1.+.091*coarse*(1.-smoothstep(.63,3.4,fwidth(dye.y)*13.4))+
+        .153*fine*(1.-smoothstep(.63,3.4,fwidth(dye.y)*59.6));
+    }
     color=mix(color,color*vec3(.114,.268,.588)+rim*vec3(.023,.082,.172),night);
+    color+=rim*(rideLight.w*vec3(.112,.257,.301)+ember*vec3(.71,.31,.103));
     gl_FragColor=vec4(color,1.);
     #include <colorspace_fragment>
   }
 `
 
 export class Tresses {
+  private readonly curls:T.Mesh
+  private readonly meshes=[shape(0),shape(1),shape(2)]
+  private readonly flower={value:1}
+  private readonly pale={value:0}
+  private readonly tint=v3()
+  private readonly shoulders=new T.Quaternion()
+  private readonly inertia=v3()
   private readonly trail=v3()
   private readonly cover={value:1}
   private readonly wind=v3()
   private readonly q=new T.Quaternion()
   constructor(private g:T.Group,sky:TideSky){
-    const uniforms={...sky.uniforms,cover:this.cover,trail:{value:this.trail}}
-    const curls=new T.Mesh(shape(),new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,uniforms}))
+    const uniforms={...sky.uniforms,cover:this.cover,flower:this.flower,pale:this.pale,tint:{value:this.tint},shoulders:{value:this.shoulders},inertia:{value:this.inertia},trail:{value:this.trail}}
+    const curls=this.curls=new T.Mesh(this.meshes[look.hair],new T.ShaderMaterial({vertexShader,fragmentShader,side:T.DoubleSide,uniforms}))
     curls.frustumCulled=false
     g.add(curls,new T.Mesh(details(),new T.ShaderMaterial({
       vertexShader:accessoriesVertex,fragmentShader:accessoriesFragment,side:T.DoubleSide,uniforms
     })))
   }
-  pose(a:SurfState){
+  pose(a:SurfState,torso:T.Quaternion){
+    this.curls.geometry=this.meshes[look.hair]
+    this.flower.value=look.flower*(look.hair===1?2:look.hair===2?1.47:1)
+    this.pale.value=look.face
+    if(look.tone===0)this.tint.set(1,1,1)
+    else if(look.tone===1)this.tint.set(.233,.305,.479)
+    else this.tint.set(.19,.33,.72)
     const head=this.g.parent!
-    this.q.copy(head.parent!.quaternion).multiply(head.quaternion).invert()
+    this.shoulders.copy(head.quaternion).invert().multiply(torso)
+    this.q.copy(head.parent!.quaternion).multiply(head.quaternion)
+    if(a.freestyle)this.q.premultiply(head.parent!.parent!.quaternion)
+    this.q.invert()
     const w=this.wind.set(-sin(a.yaw),0,cos(a.yaw)).applyQuaternion(this.q)
-    const speed=clamp(abs(a.speed)*.065+.18*a.pace)
-    this.trail.set(-a.lean*71+100*w.x*speed+13*sin(a.time*3.3),
-      -63+51*w.y+46*speed+39*a.trick-36*a.impact+7*sin(3.7*a.time)+a.pace*26*cos(2*a.stride-1.27),
+    const speed=clamp(abs(a.speed)*.065+.18*a.pace)+.277*a.wind
+    const bank=a.bankRide?a.coil:0
+    this.trail.set(-a.lean*71+100*w.x*speed+13*sin(a.time*3.3)-23*sin(bank),
+      -63*cos(bank)+51*w.y+46*speed+10*a.kick+39*a.trick-36*a.impact+7*sin(3.7*a.time)+a.pace*26*cos(2*a.stride-1.27),
       speed*(128*w.z-58)+34*a.power)
+    if(look.hair===1){
+      this.trail.z+=speed*65+18*a.drive
+      this.trail.x+=Math.sin(a.time*2.69)*speed*22
+      this.trail.y+=speed*23
+    }
+    if(look.hair===2){
+      // In a tuck the current lifts the ends, leaving both shoulder blades free.
+      this.trail.x+=w.x*speed*55+26*speed*sin(a.time*2.93)+27*a.steer
+      this.trail.y+=17+speed*(89+14*Math.cos(a.time*4.12))+11*a.drive
+      this.trail.z+=speed*89
+    }
+    if(a.freestyle){
+      this.trail.x+=a.air*(44*Math.tanh(a.corkRate*.141)-26*Math.tanh(a.yawRate*.139))
+      this.trail.y+=a.air*(56*(1-cos(a.cork)*cos(a.flip))-.97*a.flipRate)
+    }
+    const step=a.stride
+    this.inertia.set(33*a.pace*sin(step-.78)+32*(a.steer-a.lean)+17*sin(a.time*1.24),
+      -32*a.pace*cos(step*2-1.76)+14*a.drive*cos(a.driveCycle-1.07)-37*a.impact,
+      a.pace*(16*cos(step*2-.77)+24)+17*a.kick)
     this.cover.value=1-.83*a.curl
   }
 }

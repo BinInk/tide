@@ -2,12 +2,14 @@ import type { SurfState } from '../levels/wave'
 import { clamp, mix, rng, TAU } from '../core/math'
 import { $, all, label } from '../ui/menu'
 import { icon } from '../ui/icons'
+import { frontId, hitCrest, optionsFor, paintForecast, refreshMark, type Mark, type Projection, type Patch } from '../sea/forecast'
+import { lights, nearestLight, gateImage } from '../sea/gates'
 import { nearestPassage } from '../tide/passage'
 import { islands, closest, centerX, centerZ, sandbar, shoreDistance, type Island } from './shore'
 
 const {cos,sin,hypot,round,min,max,abs}=Math
 const key='wildflow:footprints:1',moonLog='wildflow:moon:1'
-const waveSlot=islands.length,pinSlot=waveSlot+1
+const waveSlot=islands.length,pinSlot=waveSlot+1,setSlot=pinSlot+1
 const waveId=-1,pinId=-2
 function readLog(name:string){
   const list=new Set<number>()
@@ -23,7 +25,7 @@ function record(log:Set<number>,name:string,id:number){
   try{localStorage.setItem(name,JSON.stringify([...log]))}catch{}
   return true
 }
-type Point={x:number;z:number;id:number;title:string}
+type Point=Mark
 type ScreenPoint={x:number;y:number}
 const meters=(n:number)=>n>=1000?(n/1000).toFixed(2)+' km':round(n)+' m'
 const edge=(c:Island,t:number)=>{
@@ -46,6 +48,8 @@ export class Atlas{
   private escaped=readLog(moonLog)
   private points:Point[]=[]
   private selected=-1
+  private patches:Patch[]=[]
+  private project?:Projection
   private heading=0
   private current:ScreenPoint={x:0,y:0}
   private dots:ScreenPoint[]=[]
@@ -53,17 +57,55 @@ export class Atlas{
   private width=0
   private height=0
   route?:Point
-  reset(){this.route=undefined}
+  waiting=false
+  private checkAt=0
+  get following(){return this.waiting||this.route?.id===frontId}
+  reset(){this.route=undefined;this.waiting=false}
+  private scout(a:SurfState){
+    this.checkAt=a.seaTime+.284
+    const best=optionsFor(a).find(p=>p.canReach&&(p.mark.left??0)>.85)
+    if(!best)return false
+    this.route={...best.mark}
+    this.waiting=false
+    return true
+  }
+  seek(a:SurfState){
+    if(this.following){this.reset();return '已停止寻浪'}
+    this.route=undefined
+    this.waiting=true
+    return this.scout(a)?'':'附近的浪快收了，正在等下一道'
+  }
+  nextWave(a:SurfState){
+    const index=this.patches.findIndex(r=>r.mark.front===this.points[this.selected]?.front)
+    const mark=this.patches[(index+1)%this.patches.length]?.mark
+    if(mark)this.selectWave(a,mark)
+  }
+  private selectWave(a:SurfState,p:Point){
+    if(!this.project)return
+    this.points[setSlot]={...p}
+    this.dots[setSlot]=this.project(p.x,p.z)
+    this.choose(setSlot,a)
+  }
   tick(a:SurfState){
     if(!a.free)return ''
+    if(this.following&&(a.locked||a.hunt)){this.reset()}
+    if(this.waiting&&a.seaTime>=this.checkAt&&this.scout(a))return '发现'+this.route!.title
     const p=this.route
     if(a.hunt&&a.outcome>0)record(this.escaped,moonLog,a.island)
+    if(p?.id===frontId){
+      if(!refreshMark(p,a)){this.route=undefined;return '浪口合拢了'}
+    }
     if(p?.id===pinId&&hypot(p.x-a.x,p.z-a.z)<5.74){
       this.route=undefined
       return '抵达海上标记'
     }
-    if(p?.id===waveId&&p.title==='穿浪光圈')p.z=-nearestPassage(-p.z,a.time-a.tideOffset)
-    if(p?.id===waveId&&abs(a.u)<4.3&&abs(a.z-p.z)<17){
+    if(a.ocean&&p?.id===waveId){
+      if(hypot(a.x-p.x,a.z-p.z)<4.1){
+        this.route=undefined
+        return '抵达'+p.title
+      }
+    }else if(p?.id===waveId&&p.title==='穿浪光圈')p.z=-nearestPassage(-p.z,a.time-a.tideOffset)
+    if(!a.ocean&&p?.id===waveId&&abs(a.u)<4.3&&abs(a.z-p.z)<17){
       this.route=undefined
       return '已回到浪壁'
     }
@@ -77,7 +119,9 @@ export class Atlas{
   open(panel:HTMLElement,a:SurfState,passage:boolean){
     this.points=islands.map(c=>({x:centerX(c,a.x),z:centerZ(c,a.z),title:c.title,id:c.id}))
     const gate=nearestPassage(a.s,a.time-a.tideOffset)
-    this.points.push({id:waveId,x:-.73,z:passage?-gate:a.z-(cos(a.keel)>0?1:-1)*62,title:passage?'穿浪光圈':'翡翠浪壁'})
+    const sun=nearestLight(a.x,a.z)
+    if(a.ocean)this.points.push({id:waveId,x:sun.x,z:sun.z,title:passage?'穿浪光圈':'外海'})
+    else this.points.push({id:waveId,x:-.73,z:passage?-gate:a.z-(cos(a.keel)>0?1:-1)*62,title:passage?'穿浪光圈':'翡翠浪壁'})
     const hunting=!!a.hunt&&!a.outcome
     const points=this.points.slice(0,-1).map(p=>{
       const found=this.visits.has(p.id)
@@ -87,18 +131,21 @@ export class Atlas{
     }).join('')
     const main=this.points[waveSlot]
     if(this.route?.id===pinId)this.points.push({...this.route})
+    if(this.route?.id===frontId)this.points[setSlot]={...this.route}
+    const choose=a.ocean>0&&!hunting?'<button id="findSet" data-action="find" title="选择附近的浪口">'+icon('wave')+'寻浪</button>':''
     const built='<div class="head"><h2 id="heading">海图</h2><span class="log">已登岸　'+this.visits.size+' / '+islands.length+
       (this.escaped.size?'<span>月门　'+this.escaped.size+' / '+islands.length+'</span>':'')+
-      '</span><button id="homeBreak" data-action="mark-'+islands.length+'">'+icon('wave')+main.title+'</button><button class="round" aria-label="关闭海图" data-action="back">'+icon('close')+'</button></div>'+
+      '</span>'+choose+'<button id="homeBreak" data-action="mark-'+islands.length+'">'+(a.ocean?'':icon('wave'))+main.title+'</button><button class="round" aria-label="关闭海图" data-action="back">'+icon('close')+'</button></div>'+
       '<div id="sheet"><canvas aria-label="海岛、浪壁和当前位置"></canvas><canvas id="course" aria-hidden="true"></canvas>'+points+
-      '</div>'+
+      '</div>'+ 
       '<div id="plot"><div id="isleLabel" aria-live="polite"><strong></strong><span></span></div>'+
       '<div class="plotButtons">'+(this.route&&!hunting?'<button data-action="unmark">清除</button>':'')+
       '<button data-action="'+(hunting?'back':'sail')+'" class="mainButton">'+(hunting?'继续追逐':'指引方向')+'</button></div></div>'
     panel.innerHTML=built
+    if(this.route?.id===waveId&&a.ocean)this.points[waveSlot]={...this.route}
     const current=this.route?.id
     const near=closest(a.x,a.z).id
-    this.selected=hunting?a.island:current===waveId?waveSlot:current===pinId?pinSlot:
+    this.selected=hunting?a.island:current===waveId?waveSlot:current===pinId?pinSlot:current===frontId?setSlot:
       current??(a.land>.5?(near+1)%islands.length:near)
     this.draw(panel,a,passage)
   }
@@ -108,6 +155,7 @@ export class Atlas{
     this.routeInk(a)
   }
   sail(){
+    this.waiting=false
     this.route={...this.points[this.selected]}
     return this.route.title
   }
@@ -132,6 +180,7 @@ export class Atlas{
     const unit=min(sx,sz)
     const project=(x:number,z:number)=>vertical?
       {x:(x-x1)*sx,y:(z-z1)*sz}:{x:(z2-z)*sz,y:(x-x1)*sx}
+    this.project=project
     // Resolve a mark in chart metres at click time. Rebuild this inverse
     // with the projection on rotation, even if the chart stays open.
     const locked=a.hunt&&!a.outcome
@@ -146,6 +195,18 @@ export class Atlas{
         const q=this.dots[p.id]
         if(shoreDistance(islands[p.id],x-p.x,z-p.z)>-.45||hypot(px-q.x,py-q.y)<10){
           this.choose(p.id,a)
+          return
+        }
+      }
+      const wave=hitCrest(this.patches,px,py)
+      if(wave){this.selectWave(a,wave);return}
+      if(passage&&a.ocean){
+        for(const l of lights){
+          const c=gateImage(l,a.x,a.z),dot=project(c.x,c.z)
+          if(hypot(dot.x-px,dot.y-py)>8.8)continue
+          this.points[waveSlot]={...c,id:waveId,title:'穿浪光圈'}
+          this.dots[waveSlot]=dot
+          this.choose(waveSlot,a)
           return
         }
       }
@@ -171,7 +232,8 @@ export class Atlas{
       const dir=(vertical?-1.54:0)+.432*sin(x*.013+z*.008)+.17*sin(x*.034-z*.01)
       line(start,{x:start.x+length*cos(dir),y:start.y+length*sin(dir)},j%7?'#abe8ea10':'#9dd1d42e',.47)
     }
-    for(let i=-6;i<=6;i++){
+    this.patches=a.ocean>0?paintForecast(g,project,a):[]
+    if(!a.ocean)for(let i=-6;i<=6;i++){
       const path=new Path2D()
       for(let j=0;j<=290;j++){
         const z=mix(z1,z2,j/290)
@@ -185,8 +247,10 @@ export class Atlas{
     }
     if(passage){
       const q=this.points[islands.length]
-      for(let i=-5;i<=5;i++){
-        const p=project(0,q.z+i*TAU*2/.037)
+      const places=a.ocean?lights.map(l=>gateImage(l,a.x,a.z)):
+        Array.from({length:11},(_,i)=>({x:0,z:q.z+(i-5)*TAU*2/.037}))
+      for(const c of places){
+        const p=project(c.x,c.z)
         g.beginPath();g.arc(p.x,p.y,5,0,TAU);g.strokeStyle='#ffe8baea';g.lineWidth=1.22;g.stroke()
         g.beginPath();g.arc(p.x,p.y,1.4,0,TAU);g.fillStyle='#fff0b9';g.fill()
       }
@@ -241,20 +305,24 @@ export class Atlas{
     const p=this.points[n],dest=this.dots[n],origin=this.current
     const gap=hypot(a.x-p.x,a.z-p.z)
     label('#isleLabel strong',p.title)
-    const extra=p.id===pinId?'自选航点':p.id===waveId?'':this.escaped.has(p.id)?'已穿过月门':this.visits.has(p.id)?'已登岸':'待探索'
+    const extra=p.id===frontId?((p.left??0).toFixed(1)+' 秒后合拢'+((p.margin??0)<-.1?' · 较远':'')):p.id===pinId?'自选航点':p.id===waveId?'':this.escaped.has(p.id)?'已穿过月门':this.visits.has(p.id)?'已登岸':'待探索'
     label('#isleLabel span',meters(gap)+(extra?'　·　'+extra:''))
     for(const b of all<HTMLButtonElement>('#sheet button,#homeBreak')){
       b.setAttribute('aria-pressed',String(b.dataset.action==='mark-'+n))
     }
     g.clearRect(0,0,this.width,this.height)
-    const angle=Math.atan2(dest.y-origin.y,dest.x-origin.x)
+    const path=p.bypass?.map(q=>this.project!(q.x,q.z))??[]
+    const last=path[path.length-1]??origin
+    const angle=Math.atan2(dest.y-last.y,dest.x-last.x)
     const r=16+min(6,gap*.021)
     const end={x:dest.x-cos(angle)*r,y:dest.y-sin(angle)*r}
     g.save()
     g.strokeStyle='#ffe6b3';g.lineWidth=1.66
     g.shadowColor='#06152f';g.shadowBlur=4
     if(hypot(dest.x-origin.x,dest.y-origin.y)>r+19){
-      g.beginPath();g.moveTo(origin.x,origin.y);g.lineTo(end.x,end.y)
+      g.beginPath();g.moveTo(origin.x,origin.y)
+      for(const at of path)g.lineTo(at.x,at.y)
+      if(hypot(dest.x-last.x,dest.y-last.y)>r)g.lineTo(end.x,end.y)
       g.setLineDash([2,6]);g.stroke();g.setLineDash([])
     }
     g.beginPath();g.arc(dest.x,dest.y,r,0,TAU);g.stroke()

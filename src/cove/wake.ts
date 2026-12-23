@@ -54,7 +54,7 @@ export class Wake {
     const index=(Math.round(a.time/TICK)%512)*4
     trace[index]=a.u;trace[index+1]=a.s;trace[index+2]=a.time
     trace[index+3]=smooth(.42,3.8,Math.abs(a.speed))*(1-a.land)*(1-smooth(.014,.306,a.height))*
-      (.68+.4*Math.abs(a.lean)+.147*a.impact)
+      (.68+.4*Math.abs(a.lean)+.147*a.impact+.21*a.wind)*(1-smooth(.015,.185,a.orbit)*(1-smooth(.84,1,a.orbit)))
   }
   draw(r:T.WebGLRenderer,a:SurfState,trace:Float32Array){
     const center=Math.round(a.time/TICK)

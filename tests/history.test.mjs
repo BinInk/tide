@@ -74,3 +74,4 @@ test('a shutter press stores a change of controls in the current frame without e
   history.remember(state,1/60)
   assert.equal(history.count,2)
 })
+

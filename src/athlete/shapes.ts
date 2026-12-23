@@ -69,3 +69,4 @@ export function board(parent:Node,mat:Mat,slices:number[][],thickness:number,cro
   for(let j=1;j<5;j++)index.push(0,j,j+1,last,last+j+1,last+j)
   return make(parent,geometry(verts,index,uv),mat)
 }
+

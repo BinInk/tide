@@ -14,7 +14,7 @@ export interface Receiver {
   orbit(dx:number,dy:number,zoom:number):void
   awaken():void
 }
-const shortcuts=['KeyA','KeyD','KeyS','KeyW','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','ShiftLeft','ShiftRight','KeyQ','KeyE']
+const shortcuts=['KeyA','KeyD','KeyS','KeyW','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','ShiftLeft','ShiftRight','KeyQ','KeyE','KeyX']
 function ndc(e:PointerEvent){
   return [e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2] as const
 }
@@ -24,6 +24,7 @@ export class Input {
   private readonly press=new Map<number,string>()
   private queuedJump=false
   private steer=0
+  private pitch=0
   private id?:number
   private x=0
   private y=0
@@ -34,7 +35,7 @@ export class Input {
   private span=0
   private stick=$('#stick')
   private surface=$('#world')
-  private pad={x:0,y:0,gas:0,brake:0,slow:false,look:0,previous:[] as boolean[]}
+  private pad={x:0,y:0,spin:0,flip:0,cork:0,grab:0,tweak:0,gas:0,brake:0,slow:false,look:0,previous:[] as boolean[]}
   private controls=idle()
   private points=new Map<number,PointerEvent>()
   private pinch=0
@@ -131,6 +132,8 @@ export class Input {
     if(this.id===e.pointerId) {
       this.steer=clamp((e.clientX-this.x)/this.span,-1,1)
       this.stick.style.setProperty('--axis',this.steer*(this.stick.clientWidth-54)*.5+'px')
+      this.pitch=clamp((this.y-e.clientY)/(this.drag?Math.min(innerHeight*.154,142):56),-1,1)
+      this.stick.style.setProperty('--vertical',(-this.pitch*24)+'px')
       if(this.drag) this.pad.y=clamp((this.y-e.clientY)/Math.min(innerHeight*.18,160),-1,1)
     }else if(this.game.world?.highlight){
       this.surface.style.cursor=this.game.world.highlight(...ndc(e))?'pointer':'default'
@@ -140,7 +143,8 @@ export class Input {
     this.points.delete(e.pointerId);this.pinch=this.separation()
     if(this.lookId===e.pointerId){this.lookId=undefined;this.lookAxis=0}
     if(this.id===e.pointerId){
-      this.steer=0;this.drag=false;this.id=undefined;this.pad.y=0
+      this.steer=this.pitch=0;this.drag=false;this.id=undefined;this.pad.y=0
+      this.stick.style.setProperty('--vertical','0')
       this.stick.style.setProperty('--axis','0')
     }
     if(this.press.has(e.pointerId)){
@@ -162,9 +166,13 @@ export class Input {
   get glance(){
     return clamp(Number(this.down.has('KeyE'))-Number(this.down.has('KeyQ'))+this.lookAxis+this.pad.look,-1,1)
   }
-  clear(){
-    this.down.clear();this.points.clear();this.press.clear()
-    this.queuedJump=false;this.steer=0;this.id=undefined;this.pad.y=0
+  clear(keepDrive=false){
+    // A held throttle survives a retry. Clear jump, grip and turn inputs.
+    for(const key of this.down)if(!keepDrive||key!=='KeyW'&&key!=='ArrowUp')this.down.delete(key)
+    this.points.clear();this.press.clear()
+    this.queuedJump=false;this.steer=this.pitch=0;this.id=undefined;this.pad.y=0
+    this.stick.style.setProperty('--vertical','0')
+    this.pad.spin=this.pad.flip=this.pad.cork=this.pad.grab=this.pad.tweak=0
     this.pad.x=0;this.pad.gas=0;this.pad.brake=0
     this.drag=false;this.lookId=undefined;this.lookAxis=0;this.pad.look=0;this.pad.slow=false
     this.stick.style.setProperty('--axis','0')
@@ -177,6 +185,13 @@ export class Input {
     c.steer=clamp(key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+this.steer+this.pad.x,-1,1)
     c.gas=Math.max(key('KeyW','ArrowUp'),this.pad.y,this.pad.gas,Number(this.pressed('gas')))
     c.brake=Math.max(key('KeyS','ArrowDown'),-this.pad.y,this.pad.brake,Number(this.pressed('brake')))
+    const down=(code:string)=>Number(this.down.has(code))
+    c.spin=clamp(down('KeyD')-down('KeyA')+this.steer+this.pad.spin,-1,1)
+    c.flip=clamp(down('ArrowUp')-down('ArrowDown')+this.pitch+this.pad.flip,-1,1)
+    c.cork=clamp(down('ArrowRight')-down('ArrowLeft')+this.pad.cork+
+      Number(this.pressed('rightRoll'))-Number(this.pressed('leftRoll')),-1,1)
+    c.tweak=Math.max(down('KeyX'),this.pad.tweak,Number(this.pressed('tweak')))
+    c.grab=Math.max(down('Space'),this.pad.grab,Number(this.pressed('jump')),c.tweak)
     c.jump=this.queuedJump
     this.queuedJump=false
     return c
@@ -188,6 +203,7 @@ export class Input {
     catch {this.blocked=true;return}
     if(!gp) {
       this.pad.x=this.pad.gas=this.pad.brake=this.pad.look=0
+      this.pad.spin=this.pad.flip=this.pad.cork=this.pad.grab=this.pad.tweak=0
       this.pad.slow=false
       this.pad.previous.length=0
       return
@@ -222,6 +238,11 @@ export class Input {
     for(let i=0;i<gp.buttons.length;i++)this.pad.previous[i]=hit(i)
     this.pad.slow=active&&hit(4)
     this.pad.look=active?axis(2):0
+    this.pad.spin=axis(0)
+    this.pad.flip=clamp(-axis(1)+Number(hit(12))-Number(hit(13)),-1,1)
+    this.pad.cork=Number(hit(15))-Number(hit(14))
+    this.pad.grab=Number(active&&hit(0))
+    this.pad.tweak=Number(active&&hit(11))
     this.pad.x=clamp(axis(0)+Number(hit(15))-Number(hit(14)),-1,1)
     this.pad.gas=Math.max(gp.buttons[7]?.value||0,-axis(1),Number(hit(12)))
     this.pad.brake=Math.max(gp.buttons[6]?.value||0,axis(1),Number(hit(13)))

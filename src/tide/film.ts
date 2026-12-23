@@ -35,7 +35,7 @@ const finish=`
   uniform sampler2D img,nearBloom,midBloom,wideBloom,veil;
   uniform vec2 uvSun,texel;
   uniform bool smoothEdges;
-  uniform float ratio,light,openWater,intensity,focus,night;
+  uniform float ratio,light,openWater,intensity,focus,night,impulse;
   #ifdef PORTRAIT
     ${bokeh}
   #endif
@@ -89,6 +89,19 @@ const finish=`
       base=softLight(base,blur);
     #else
       if(smoothEdges)base=resolveEdge(base);
+      // A travelling shutter opens briefly at the very edge of the
+      // image. Protect the rider, the line of sight and all stills.
+      if(impulse>.001){
+        vec2 flow=st-vec2(.5,.527);
+        float d=dot(flow,flow);
+        float rim=smoothstep(.086,.387,d);
+        vec2 shift=flow*(impulse*rim*.00467);
+        if(rim>.026){
+          vec3 smear=texture2D(img,st-shift).rgb+texture2D(img,st+shift).rgb;
+          smear+=.54*(texture2D(img,st-2.*shift).rgb+texture2D(img,st+2.*shift).rgb);
+          base=mix(base,smear/3.08,.784*rim);
+        }
+      }
     #endif
     vec3 a=texture2D(nearBloom,st).rgb;
     vec3 b=texture2D(midBloom,st).rgb;
@@ -175,7 +188,7 @@ export class Film {
       uniforms:{img:{value:this.image.texture},texel:{value:this.step},smoothEdges:{value:false},uvSun:{value:this.drift},
         nearBloom:{value:this.glow[0].texture},midBloom:{value:this.glow[2].texture},
         wideBloom:{value:this.glow[4].texture},veil:{value:this.glow[5].texture},
-        ratio:{value:1},night:{value:0},light:{value:1},intensity:{value:1},openWater:{value:1},focus:{value:0}},
+        impulse:{value:0},ratio:{value:1},night:{value:0},light:{value:1},intensity:{value:1},openWater:{value:1},focus:{value:0}},
       vertexShader,fragmentShader:finish,depthTest:false,depthWrite:false
     })
     this.soft=target(hdr)
@@ -263,12 +276,13 @@ export class Film {
       inv.copy(matrix).invert()
     }
   }
-  draw(scene:T.Scene,camera:T.PerspectiveCamera,sun:T.Vector3,tube:number,focus:number,quality:string,night=0,dry=false,photograph=false,focusDistance=0){
+  draw(scene:T.Scene,camera:T.PerspectiveCamera,sun:T.Vector3,tube:number,focus:number,quality:string,night=0,dry=false,photograph=false,focusDistance=0,speed=0){
     const r=this.renderer
     r.getDrawingBufferSize(this.viewport)
     const {x:w,y:h}=this.viewport
     const start=r.getRenderTarget()
     if(this.cold)this.prepare(scene,camera)
+    this.combine.uniforms.impulse.value=dry||photograph?0:speed*(1-focus*.94)
     const portrait=!photograph&&focusDistance>0
     const samples=photograph||portrait||this.reduced||w*h>=5_600_000||quality==='low'?0:this.samples
     if(this.image.samples!==samples||!!this.image.depthTexture!==portrait){

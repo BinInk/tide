@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { clamp, rng, smooth } from '../core/math'
+import { airFrame, bank, centre, nose } from '../air/attitude'
+import { surfFrame } from '../rush/mount'
 import { gridIndex, type Node, v3 } from '../world/graphics'
 import type { TideSky } from './sky'
 import { portalGLSL } from './passage'
@@ -24,13 +26,22 @@ const sprayVertex=`
   // then taper the mist in signed distance to the moving water sheet.
   float signedHeight(vec3 p){
     float s=-p.z,t=clockTime;
+    if(openSea>=1.){
+      float edge=beachDistance(p.xz),f;
+      return p.y-shoaling(p.xz,t,seaHeight(p.xz,t,edge,windField(p.xz,edge)),f);
+    }
+    if(rollSize.w>.0&&pocketAt(p.xz)>.94){
+      // The inner sheet has two heights at the same chart point.
+      // Let the depth buffer clip spray around the inversion.
+      return max(.0,p.y-tideFloor(p.xz,t));
+    }
     if(p.x< -5.||p.x>3.2){
       float u0=p.x>0.?p.x+5.1:p.x;
       float d;
       vec3 base=water(u0,s,t,barrel(s,t));
       return p.y-shoal(base,u0,t,d).y;
     }
-    float r=3.16+.215*sin(s*.083-t*.64+.4)+.16*sin(s*.035+.57*t);
+    float r=backwash(s,t);
     vec2 a=p.xy-vec2(swell(s,t)-1.13,r);
     float u=a.x>0.?min(5.,3.16*atan(a.x,-a.y)):a.x;
     float k=barrel(s,t);
@@ -154,12 +165,23 @@ export class Spray {
       stream.needsUpdate=true
     }
   }
+  private readonly reef=new T.Group()
   private readonly pixel={value:1}
   private readonly speed={value:1}
   private readonly hood={value:0}
   private readonly across=v3()
   private readonly along=v3()
   private readonly up=v3()
+  private readonly frame=new T.Quaternion()
+  private readonly lastRotation=new T.Quaternion()
+  private readonly boardQ=new T.Quaternion()
+  private readonly rotation=new T.Euler()
+  private readonly railOrigin=v3()
+  private readonly priorOrigin=v3()
+  private readonly point=v3()
+  private readonly prior=v3()
+  private droplets=0
+  private airborne=false
   private readonly p=v3()
   private readonly force=v3()
   private head=0
@@ -183,7 +205,8 @@ export class Spray {
     mesh.renderOrder=9;mesh.frustumCulled=false
     mesh.onBeforeRender=r=>{this.pixel.value=r.domElement.height*.5}
     parent.add(mesh)
-    whitewater(parent,uniforms)
+    parent.add(this.reef)
+    whitewater(this.reef,uniforms)
   }
   private drop(t:number,p:T.Vector3,v:T.Vector3,life:number,size:number,kind:number,power:number){
     const n=this.head
@@ -193,21 +216,61 @@ export class Spray {
     this.head=(n+1)%capacity
     this.dirty++
   }
+  // Throw droplets from the rotating rail. Differencing the *same*
+  // material point over a physics step includes board spin, the pivot
+  // shift due to the tuck, and the rider's forward velocity.
+  private flick(a:SurfState,dt:number){
+    const {p,force,seed:r,prior,point}=this
+    const pivot=centre(a)
+    const base=airFrame(a,this.frame)
+    this.railOrigin.set(0,-pivot,0).applyQuaternion(base)
+    this.railOrigin.x+=a.x;this.railOrigin.y+=a.y+pivot;this.railOrigin.z+=a.z
+    const q=this.boardQ.setFromEuler(this.rotation.set(nose(a),-a.yaw,bank(a),'YXZ')).premultiply(base)
+    if(this.airborne){
+      const spin=Math.min(1,Math.hypot(a.corkRate,a.yawRate,a.flipRate)*.121)
+      const wet=Math.exp(-3.64*a.airClock)
+      this.droplets+=dt*(301+561*spin)*wet*(1-a.land)*smooth(.043,.18,a.height)
+      while(this.droplets>=1){
+        this.droplets--
+        const d=r()*1.61-.828
+        const side=r()>.5?1:-1
+        point.set(side*(.26-.151*d*d-.035*d),.056+.034*d*d,d)
+        prior.copy(point).applyQuaternion(this.lastRotation).add(this.priorOrigin)
+        p.copy(point).applyQuaternion(q).add(this.railOrigin)
+        force.subVectors(p,prior).multiplyScalar((.896+.139*r())/dt)
+        force.add(this.up.set(side*(.38+1.38*r()),.871*(r()-.58),.73*r()).applyQuaternion(q))
+        const age=dt*r()
+        p.addScaledVector(force,-age)
+        this.drop(a.time-age,p,force,.267+.347*r(),.0014+.0059*r()**2,0,.42+.54*r())
+      }
+    }else this.droplets=0
+    this.airborne=true
+    this.priorOrigin.copy(this.railOrigin)
+    this.lastRotation.copy(q)
+  }
   step(a:SurfState,dt:number){
     if(a.time<this.lastTime){
       this.data.array.fill(0);this.head=0;this.dirty=capacity
     }
     this.lastTime=a.time
-    if(a.height>.17||a.land>.946||abs(a.speed)<.27)return
+    if(a.freestyle&&a.airClock<.855)this.flick(a,dt)
+    else this.airborne=false
+    if(a.whitewater>.028||a.height>.17||a.land>.946||abs(a.speed)<.27)return
     const {p,force,seed:r,across,along,up}=this
     const steer=abs(a.lean)
-    const pressure=steer+.74*a.impact
+    const punch=smooth(.781,.973,a.touchdown)
+    const wash=smooth(.07,.63,a.backwash)*smooth(1,.79,a.backwash)
+    const pressure=steer+1.09*wash+.74*a.impact+.196*a.wind+.163*a.kick+.282*a.rebound*punch+.415*abs(a.skid)
     const co=cos(a.yaw),si=sin(a.yaw),sl=sin(a.roll),cl=cos(a.roll)
     along.set(si*cl,si*sl+sin(a.pitch),-co).normalize()
     across.set(co*cl,co*sl,si).normalize()
     if(a.free){
       along.set(si*cos(a.pitch),sin(a.pitch),-co*cos(a.pitch))
       across.set(co*cl,sl,si*cl).normalize()
+    }
+    if(a.bankRide){
+      surfFrame(a,this.frame)
+      across.applyQuaternion(this.frame);along.applyQuaternion(this.frame)
     }
     up.crossVectors(across,along).normalize()
     if(a.speed<0)along.negate()
@@ -217,20 +280,25 @@ export class Spray {
     while(this.owed>1){
       this.owed--
       const shift=r()*dt
-      const side=r()>.51+.29*a.lean?1:-1
+      const side=r()>.51+.29*a.lean+.242*a.skid?1:-1
       const edge=.08+.73*r(),kind=r(),fine=kind<.846,cloud=kind>.961
-      const tail=edge+shift*abs(a.speed)
+      const tail=edge+shift*abs(a.speed)-wash*(.477+1.15*edge)
       const jet=clamp(.64-.59*side*a.lean,.35,1)
       const surge=(.37+.73*level)*(.71+jet*.33+.81*pressure)
       p.set(a.x,a.ground+.019,a.z).addScaledVector(across,side*(.231-.067*edge*edge+.033*r()))
         .addScaledVector(along,-tail).addScaledVector(up,.034*r()-.018)
-      const spread=(1.29+3.39*r())*surge
+      const spread=(1.29+3.39*r())*surge*(1+.26*punch+.11*abs(a.skid))
       const h=(.574+2.88*r()**2+.38*sin(a.time*25.7+side))*surge
       // Centripetal spray fans outward from each rail. The inside rail
       // cuts into the water while the outside fan rides high on a carve.
       force.copy(across).multiplyScalar(side*spread)
         .addScaledVector(up,h).addScaledVector(along,a.speed*(.12+.56*r()))
       force.z+=a.current*a.speed
+      if(wash){
+        force.x+=a.sweepX*wash*.39
+        force.z+=a.sweepZ*wash*.39
+        force.y+=1.78*wash
+      }
       if(pressure>.26&&r()<.147)force.addScaledVector(up,2.1*pressure)
       const size=fine?.0017+.0081*r()**3:cloud?.101+.075*r():.027+.095*r()
       const power=(fine?.74+.25*r():cloud?.072:.437+.37*r())*air
@@ -252,6 +320,7 @@ export class Spray {
     }
   }
   show(a:SurfState){
+    this.reef.visible=!a.ocean||a.reefBand<1
     this.focusPoint.set(a.x,a.y+.764,a.z)
     this.speed.value=abs(a.speed)
     this.hood.value=a.curl
@@ -310,7 +379,8 @@ function whitewater(parent:Node,uniforms:Record<string,T.IUniform>){
         p.y-=q*q*edge*.422;
         p.y*=1.-smoothstep(69.,151.,span);
         ray=p-cameraPosition;
-        reach=vec4(q,s,k,p.y);
+        float cover=rollSize.w>0.?pocketAt(vec2(chartX(10.7),-s)):0.;
+        reach=vec4(q,s,k,(1.-cover)*(1.-openSea));
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
       }
     `,
@@ -342,7 +412,7 @@ function whitewater(parent:Node,uniforms:Record<string,T.IUniform>){
         // bubbles shrink into a single, sunlit sheet of spindrift.
         float far=smoothstep(18.,49.,d);
         density=mix(density,.47+.34*r.b+.189*body-.219*q,far*fall);
-        density*=smoothstep(.831,3.527,d)*(1.-smoothstep(76.,99.,d));
+        density*=reach.w*smoothstep(.831,3.527,d)*(1.-smoothstep(76.,99.,d));
         color=mix(color,vec3(.379,.647,.739)+vec3(.794,.518,.162)*light,far*.613);
         float night=nightAt(cameraPosition+ray);
         color=mix(color,color*vec3(.014,.184,.324)+vec3(.01,.644,1.033)*body*mist,night);
@@ -419,6 +489,8 @@ function windblown(parent:Node,uniforms:Record<string,T.IUniform>){
           radius*=.86+.54*spray.y;
           coverage=.87*smoothstep(13.,39.,d)*(1.-smoothstep(64.,96.,d));
         }
+        if(rollSize.w>0.)coverage*=1.-pocketAt(vec2(chartX(10.68),-s0));
+        coverage*=1.-openSea;
         coverage*=1.-.39*shoulder*(1.-smoothstep(6.,35.,abs(s0-channel.x)));
         coverage*=smoothstep(-.09,.29,p.y)*(1.-smoothstep(.23,1.,age))*(.72+.28*k);
         vec2 dir=normalize((mat3(viewMatrix)*(v-vec3(0.,dt*6.5,0.))).xy+.00001);

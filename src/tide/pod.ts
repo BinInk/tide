@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { chartU } from '../rush/field'
 import { mix, rng, TAU } from '../core/math'
 import { beach } from '../cove/shore'
 import { mooring, fleet } from '../cove/boats'
@@ -257,7 +258,8 @@ const arrivals=[151,1109]
 export function dolphinClock(){return {start:-100,x:0,s:0,yaw:0,side:1}}
 type Leap=ReturnType<typeof dolphinClock>
 function surface(x:number,s:number,a:SurfState,t:number){
-  const shift=1.13-swell(s,t)
+  if(a.ocean&&a.reefBand===1)return sampleSea(chartU(x),s,a,t).y
+  const shift=1.13-swell(s,t,a.reefBand)
   let u=x+5.1
   if(x<0){
     u=x+shift

@@ -1,7 +1,13 @@
 import * as T from 'three'
+import { spent } from '../sea/gold'
+import { airFrame,centre } from '../air/attitude'
 import { Guardian } from '../spirit/guardian'
 import { Archipelago } from '../cove/landscape'
 import { Navigator } from '../cove/navigation'
+import { Spindrift } from '../rush/wind'
+import { WindFeather } from '../rush/feather'
+import { Breaker } from '../rush/breaker'
+import { insideCrest,surfFrame } from '../rush/mount'
 import { SeaView } from '../cove/view'
 import { BaseWorld } from '../world/base'
 import { Finish } from './finish'
@@ -40,6 +46,9 @@ export class SurfWorld extends BaseWorld {
   private sky!:TideSky
   private film!:Film
   private sea!:Ocean
+  private breaker!:Breaker
+  private feather!:WindFeather
+  private drift!:Spindrift
   private pod!:Pod
   private lagoon!:Lagoon
   private isles!:Archipelago
@@ -74,6 +83,9 @@ export class SurfWorld extends BaseWorld {
     this.isles=new Archipelago(this.scene,this.sky,this.assets)
     this.lagoon=new Lagoon(this.scene,this.sky)
     this.sea=new Ocean(this.scene,this.assets,this.sky,this.lagoon)
+    this.drift=new Spindrift(this.scene,this.sky)
+    this.feather=new WindFeather(this.scene,this.sky)
+    this.breaker=new Breaker(this.scene,this.sky,this.assets.maps.foam)
     this.pod=new Pod(this.scene,this.sky,this.assets.maps.foam)
     this.present(1,0)
   }
@@ -85,6 +97,8 @@ export class SurfWorld extends BaseWorld {
     try{
       st.free=st.scatter=1
       st.shore=-10
+      st.swellUp=.01;st.waveZ=-78;st.waveSpan=68;st.waveRadius=6
+      st.feather=.012;st.featherZ=-19;st.wind=.006
       this.poseScene(st,0)
       this.render()
     }finally{
@@ -96,6 +110,7 @@ export class SurfWorld extends BaseWorld {
   get gates(){return this.sky.gates}
   reset(){
     this.sim.place(0)
+    this.nav.flow.start(0,false)
     this.nav.rear=false
     this.orbitFreedom=0
     this.freeView=new SeaView()
@@ -115,6 +130,10 @@ export class SurfWorld extends BaseWorld {
   render(photograph=false,reduced=false){
     this.film.reduced=reduced
     const quality=photograph?'ultra':this.settings.quality
+    const sample=this.still?.wave??this.sim.value
+    const impulse=(sample.kick*1.14+sample.wind*.352)*(1-.61*sample.camRide)
+    this.breaker.portrait(this.portrait)
+    this.drift.show(sample,this.shooting||this.settings.steady||photograph,this.env.moment.amount)
     const visibility=quality==='low'?0:this.shooting?1:1-smooth(.59,.762,this.first)
     this.isles.feet.draw(this.env.renderer,this.still?.wave??this.sim.value)
     this.sky.canopy.draw(this.env.renderer,this.scene,this.still?.wave??this.sim.value,this.sunDir,quality)
@@ -123,7 +142,7 @@ export class SurfWorld extends BaseWorld {
     this.sky.shade.draw(this.env.renderer,this.surfer.root.position,this.shadeAngle.normalize(),visibility)
     this.sea.beforeRender(this.env.renderer,this.still?.wave??this.sim.value,photograph)
     this.lagoon.mirror(this.env.renderer,this.camera)
-    this.film.draw(this.scene,this.camera,this.sunDir,(this.still?.wave??this.sim.value).curl,this.env.moment.amount,quality,this.sky.gates.light.w,this.shooting||this.settings.steady,photograph,this.portrait?this.lensDistance:0)
+    this.film.draw(this.scene,this.camera,this.sunDir,(this.still?.wave??this.sim.value).curl,this.env.moment.amount,quality,this.sky.gates.light.w,this.shooting||this.settings.steady,photograph,this.portrait?this.lensDistance:0,impulse)
   }
   dispose(){
     this.isles?.dispose()
@@ -150,6 +169,7 @@ export class SurfWorld extends BaseWorld {
     if(!frame)return
     frame.glow.copy(this.gates.light)
     frame.aperture.copy(this.gates.plane)
+    frame.hinge.copy(this.gates.hinge)
     this.pod.remember(frame.pod)
     this.sea.remember(frame)
     this.guardian.breath.remember(frame)
@@ -168,7 +188,7 @@ export class SurfWorld extends BaseWorld {
       this.poseScene(this.sim.value,0,live)
     }
     super.setPhoto(on)
-    this.surfer.pose(this.sim.value,on?0:this.first)
+    this.surfer.pose(this.sim.value,on?0:this.first,this.settings.steady)
   }
   // A portrait is measured in the character's head frame. The same
   // composition follows her through a turn or an airborne photo scrub.
@@ -196,7 +216,9 @@ export class SurfWorld extends BaseWorld {
     camera.position.setFromSpherical(sp).applyQuaternion(this.orientation).add(this.sitter)
     this.safeEye(camera.position)
     camera.up.set(0,1,0).applyQuaternion(this.orientation)
-    camera.up.x*=.68;camera.up.z*=.68;camera.up.normalize()
+    if(!(this.still?.wave??this.sim.value).bankRide){
+      camera.up.x*=.68;camera.up.z*=.68;camera.up.normalize()
+    }
     camera.lookAt(this.sitter)
     // Leave room for the timeline on landscape phones.
     camera.fov=37+clamp(1-camera.aspect)*24+6.8*smooth(562,337,innerHeight)
@@ -214,23 +236,37 @@ export class SurfWorld extends BaseWorld {
   }
   protected shiftView(dt:number){
     this.tight=this.nearShot.step(this.view===1?1:0,dt,13.171)
-    this.first=this.headShot.step(this.view===2?1:0,dt,6.62)
+    // A lens change during a somersault would cross the board or unwind
+    // a full turn. Complete a pending handoff as soon as the deck settles.
+    const a=this.sim.value
+    const turning=a.freestyle&&Math.abs(a.flip)+Math.abs(a.cork)+Math.abs(a.spin)>.025&&a.timeLeft>.09
+    this.first=this.headShot.step(turning?(this.first>.74?1:0):this.view===2?1:0,dt,6.62)
   }
   protected chaseEye(offset:T.Vector3){
     // The unrotated chase camera is already constrained. Ease in only
     // the extra correction caused by moving along the orbit.
-    const x=offset.x,y=offset.y
+    const x=offset.x,y=offset.y,z=offset.z
     this.safeEye(offset)
     const m=this.env.moment
     const w=smooth(0,.31,Math.max(Math.abs(m.orbit),m.sweep)*(1-smooth(.02,.82,this.first)))
     offset.x=mix(x,offset.x,w)
     offset.y=mix(y,offset.y,w)
+    offset.z=mix(z,offset.z,w)
+  }
+  protected confinePhoto(sp:T.Spherical){
+    // Keep the permitted orbit stable across the entire timeline. During
+    // an inversion the camera can start below the rider. A surface frame
+    // must constrain only the rendered eye (safeEye), not the saved angle.
+    const limit=this.sim.value.free?Math.PI-.25:1.65
+    sp.radius=clamp(sp.radius,2.15,12)
+    sp.phi=clamp(sp.phi,.25,limit)
   }
   protected safeEye(eye:T.Vector3){
     const scene=this.still?.wave??this.sim.value
     if(!scene.free){this.tourLimits(eye,scene);return}
     const x=eye.x,y=eye.y
     this.freeView.constrain(scene,eye,this.shooting)
+    if(!this.shooting&&scene.camRide)insideCrest(scene,eye)
     if(scene.handoff&&!this.shooting){
       const fx=eye.x,fy=eye.y
       eye.x=x;eye.y=y
@@ -249,6 +285,11 @@ export class SurfWorld extends BaseWorld {
     const u=Math.asin(clamp((eye.x-waveLine+1.13)/3.05,-.8,.925))*3.16
     eye.y=-ceiling(-eye.y,-wave(u,-eye.z,time,tideOffset).y-.381,.643)
   }
+  previewRider(focus:number){
+    this.portrait=focus>0
+    this.lensDistance=focus
+    if(focus>0)this.poseScene(this.sim.value,0)
+  }
   private poseScene(st:SurfState,dt:number,still?:Still){
     const {surfer}=this
     this.orbitFreedom=st.free*(1-st.handoff)
@@ -256,7 +297,7 @@ export class SurfWorld extends BaseWorld {
     this.guardian.show(st)
     this.isles.show(st)
     this.lagoon.animate(st)
-    if(still)this.gates.recall(still.aperture,still.glow)
+    if(still)this.gates.recall(still.aperture,still.glow,still.hinge)
     else{
       this.gates.present(st)
       if(this.previewLight>=0)this.gates.light.set(this.previewLight,0,0,this.previewLight)
@@ -269,13 +310,15 @@ export class SurfWorld extends BaseWorld {
     this.light.color.setRGB(mix(1,.251,night),mix(.68,.43,night),mix(.377,.73,night))
     this.light.intensity=mix(4.31,1.14,night)
     this.ambient.intensity=mix(1.92,.43,night)
-    surfer.root.position.set(st.x,st.y,st.z)
-    surfer.pose(st,this.shooting?0:this.first)
+    surfer.pose(st,this.shooting?0:this.first,this.settings.steady)
     this.sea.spray.skim(st,surfer.fingertips,surfer.contact,dt)
     this.sea.show(st)
-    this.pivot.set(st.x,st.y+.76,st.z)
+    this.breaker.show(st)
+    this.feather.show(st)
+    this.pivot.set(0,.76,0).applyQuaternion(surfer.root.quaternion).add(surfer.root.position)
     this.lightAt(this.pivot,1)
   }
+  private readonly airborneView=new T.Quaternion()
   present(alpha:number,dt:number){
     const {sim}=this
     const st=interpolate(sim.value,sim.prev,sim.state,alpha)
@@ -287,6 +330,22 @@ export class SurfWorld extends BaseWorld {
       st.baseX=current.baseX;st.baseZ=current.baseZ
       st.destinationX=current.destinationX;st.destinationZ=current.destinationZ
       st.hunt=current.hunt;st.outcome=current.outcome
+      st.laps=current.laps;st.picked=current.picked
+      st.ocean=current.ocean;st.front=current.front;st.opposed=current.opposed;st.hollow=current.hollow
+      if(st.ocean&&sim.prev.front!==sim.state.front){
+        for(const key of ['waveX','waveZ','waveYaw','waveSide','waveSpan','waveRadius','wavePhase','waveAge','waveAlong','waveAcross','waveBreak','swellUp','waveDoor'] as const)st[key]=current[key]
+      }
+      if(sim.state.touchdown>sim.prev.touchdown)st.touchdown=current.touchdown
+      if(sim.state.foamAge<sim.prev.foamAge)st.foamAge=alpha>.99?sim.state.foamAge:9
+      st.quality=current.quality;st.streak=current.streak;st.gripped=current.gripped
+      if(st.ocean){
+        for(const key of spent)st[key]=current[key]
+        st.giftId=current.giftId
+        if(sim.prev.giftId!==sim.state.giftId){
+          for(const key of ['feather','featherX','featherY','featherZ','featherU','featherS','featherYaw','featherHit'] as const)st[key]=current[key]
+        }
+      }
+      if(sim.state.featherHit>sim.prev.featherHit)st.featherHit=current.featherHit
     }
     const end=this.finish.show(this.stats,sim.stats)
     this.shiftView(dt)
@@ -302,10 +361,24 @@ export class SurfWorld extends BaseWorld {
       fov=mix(52.6+st.power*5.21+inside*12.14+close*3.87+st.thrust*4.1+st.curl*.89,view.fov,freedom)
       roll=mix(-st.camLean*.132+st.curl*.008,view.roll,freedom)
     }
-    this.pivot.y=st.camHead+st.elevate+mix(.76,.82,freedom)
-    this.frame(freedom===1?view.eye:this.eye,freedom===1?view.aim:this.aim,fov,roll,dt)
-    this.pivot.y=st.y+mix(.76,.79,freedom)
+    // During a long drop the ground and the lagged boom can be many
+    // metres apart. Keep the slow-motion orbit centred on the rider.
+    const waist=mix(st.camHead+st.elevate,st.y,Math.max(.865*smooth(.01,.93,st.glideWeight),st.lipAir))
+    this.pivot.y=mix(waist+mix(.76,.82,freedom),this.pivot.y,st.camRide)
+    this.frame(freedom===1?view.eye:this.eye,freedom===1?view.aim:this.aim,fov,roll,dt,5.8+(this.settings.steady?0:4.5*st.kick),st.free?view.horizon.up:undefined)
+    this.pivot.set(0,mix(.76,.79,freedom),0).applyQuaternion(this.surfer.root.quaternion).add(this.surfer.root.position)
     this.lookAside()
+    if(!this.shooting&&st.freestyle&&inside>.74&&!this.settings.steady){
+      const pivot=this.focusPoint.set(0,centre(st),0).applyQuaternion(surfFrame(st,this.airborneView))
+      pivot.x+=st.x;pivot.y+=st.y;pivot.z+=st.z
+      // CrestMount has already banked the eye on the departing lip.
+      const rotation=airFrame(st,this.airborneView)
+      const camera=this.camera
+      camera.position.sub(pivot).applyQuaternion(rotation).add(pivot)
+      camera.quaternion.premultiply(rotation)
+      camera.rotateX(-.226*st.grab)
+      camera.updateMatrixWorld(true)
+    }
     if(st.free)this.fx.motion(st.power*(1-.79*st.land),Math.abs(st.lean)*(1-st.land),st.air,st.curl,st.land)
     else this.fx.motion(st.power,Math.abs(st.lean),st.air,st.curl)
   }

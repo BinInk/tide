@@ -31,5 +31,7 @@ export function adventure(t,a,previous=t-1/60){
   const slow=t>=1.44&&t<2.15||t>=17.57&&t<18.484||t>=29.69&&t<31.32||t>=47.38&&t<49.19
   const view=t>34.14&&t<37.85?2:t>4.03&&t<5.72||t>41.84&&t<44.97?1:0
   const rear=t>2.43&&t<6.58
-  return {gas:1,brake:0,steer,view,slow,look,rear,jump}
+  const spin=a.freestyle&&a.airClock<.51?1:0
+  const grab=Number(a.freestyle&&a.airClock<.79)
+  return {gas:1,brake:0,steer,view,slow,look,rear,jump,spin,grab}
 }

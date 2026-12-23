@@ -1,5 +1,6 @@
 import { $, label } from '../ui/menu'
 import { bearing, turnGap, goalName } from './pursuit'
+import { steerTo } from '../sea/forecast'
 import { islands } from './shore'
 import type { Atlas } from './atlas'
 import type { SurfWorld } from '../levels/surf'
@@ -16,6 +17,7 @@ export class Compass {
   private call=$('#top [data-action="summon"]')
   private rear=$('#top [data-action="rear"]')
   private coast=false
+  private airborne=false
   private inland=0
   private wasHunting=false
   private title=''
@@ -34,6 +36,11 @@ export class Compass {
     const a=w.sim.state
     const live=!!a.hunt
     const coast=a.land>.5
+    const flying=!!a.freestyle&&!coast
+    if(this.airborne!==flying){
+      this.airborne=flying
+      label('[data-input="jump"]',coast?'跳跃':flying?'抓板':'腾跃')
+    }
     if(this.coast!==coast){
       this.coast=coast
       this.inland=coast?a.time:0
@@ -58,7 +65,8 @@ export class Compass {
     // view, over either shoulder, mid-orbit and in first person.
     const axis=w.camera.matrixWorld.elements
     const heading=bearing(-axis[8],-axis[10])
-    const x=(live?a.destinationX:route!.x)-a.x,z=(live?a.destinationZ:route!.z)-a.z
+    const goal=route&&steerTo(route)
+    const x=(live?a.destinationX:goal!.x)-a.x,z=(live?a.destinationZ:goal!.z)-a.z
     this.arc.style.transform='rotate('+turnGap(w.nav.releaseCourse()-heading).toFixed(4)+'rad)'
     this.needle.style.transform='rotate('+turnGap(bearing(x,z)-heading).toFixed(4)+'rad)'
     if(live)this.tracker.style.transform='rotate('+turnGap(bearing(a.beastX-a.x,a.beastZ-a.z)-heading).toFixed(4)+'rad)'
@@ -66,8 +74,14 @@ export class Compass {
     this.hud.classList.toggle('sailing',!live)
     if(!live){
       label('#task',route!.title);label('#range',units(hypot(x,z)))
-      label('#pursuer',explainArc?'箭头对准白弧时松开转向':device==='touch'?'轻点海图更改方向':device==='gamepad'?'按下左摇杆打开海图':'按 N 打开海图')
-      this.hud.classList.remove('escaped','caught','close')
+      const left=route!.left
+      const closing=left!=null&&left<2.6
+      const time=route!.bypass?'绕向入口　'+(left??0).toFixed(1)+' 秒':(route!.forming??0)>.21?'成浪还需　'+route!.forming!.toFixed(1)+' 秒':
+        (closing?'即将合拢':'合拢前')+'　'+(left??0).toFixed(1)+' 秒'
+      label('#pursuer',left!=null?time:
+        explainArc?'箭头对准白弧时松开转向':device==='touch'?'轻点海图更改方向':device==='gamepad'?'按下左摇杆打开海图':'按 N 打开海图')
+      this.hud.classList.remove('escaped','caught')
+      this.hud.classList.toggle('close',closing)
       this.hud.dataset.count='0'
       return
     }

@@ -1,8 +1,10 @@
+import { Dressing } from '../hero/dressing'
+import { Speedometer, ridingHint } from '../rush/meter'
 import { Atlas } from '../cove/atlas'
 import { Compass } from '../cove/compass'
 import { SurfWorld } from '../levels/surf'
 import { Input, type Receiver } from '../core/input'
-import { controls } from './line'
+import { SeaTour } from '../sea/tour'
 import { Screen } from '../core/screen'
 import { Ticker, TICK, clamp, damp } from '../core/math'
 import type { Quality } from '../core/catalog'
@@ -12,7 +14,7 @@ import { read, remember, lights, themes, options, guide, pause, summary, type Mo
 import { $, all, label } from '../ui/menu'
 import { icon, applyIcons } from '../ui/icons'
 
-type Mode='loading'|'menu'|'playing'|'photo'|Modal
+type Mode='closet'|'loading'|'menu'|'playing'|'photo'|Modal
 const modal=['pause','guide','settings','finish','chart']
 const canvas=$<HTMLCanvasElement>('#world')
 const root=$('#game')
@@ -20,7 +22,6 @@ const panel=$('#panel')
 const backdrop=$('#modal')
 const mobile=matchMedia('(pointer:coarse)').matches
 const hint=$('#hint')
-const readout=$('#fill')
 const rewind=$<HTMLInputElement>('#rewind')
 const replay=$<HTMLButtonElement>('#replay')
 const fullscreen=()=>document.fullscreenElement
@@ -40,11 +41,15 @@ class Tide implements Receiver{
   private time=0
   private readonly atlas=new Atlas()
   private readonly compass=new Compass(root)
+  private readonly meter=new Speedometer(root)
+  private practice=false
+  private practiceSeed=0
   private touring=false
-  private lastCue=-1
+  private pilot=new SeaTour()
   private jump=false
   private idle=0
   private readAt=0
+  private dressing?:Dressing
   private saving=false
   private playback=-1
   private changed=false
@@ -70,9 +75,8 @@ class Tide implements Receiver{
       }
       const live=riding&&!w.stats.ending
       if(live&&this.touring&&input.commanded)this.takeControl()
-      const line=live&&this.touring?controls(this.time,this.lastCue):null
+      const line=live&&this.touring?this.pilot.sample(w.sim.state,this.settings.steady):null
       if(line){
-        this.lastCue=this.time
         this.jump||=line.jump
         w.view=line.view
       }
@@ -95,6 +99,9 @@ class Tide implements Receiver{
         this.hud(dt)
         if(w.stats.complete)this.open('finish')
       }
+    }else if(this.mode==='closet'){
+      this.dressing!.draw(dt)
+      this.screen.draw(this.world)
     }else if(!this.saving){
       if(this.mode==='photo'&&this.playback>=0)this.review(dt)
       if(this.changed){
@@ -138,17 +145,22 @@ class Tide implements Receiver{
     root.classList.remove('touring','quiet')
     hint.classList.remove('show')
   }
-  private setOff(fromShore:boolean,tour=false,chase=false){
-    this.touring=tour;this.lastCue=-1;this.jump=false
+  private setOff(fromShore:boolean,tour=false,chase=false,practice=false,repeat=false){
+    this.practice=practice&&this.settings.surges
+    const seed=this.practice&&repeat?this.practiceSeed:Math.floor(Math.random()*4294967296)
+    if(this.practice)this.practiceSeed=seed
+    this.touring=tour;this.pilot=new SeaTour();this.jump=false
     root.classList.toggle('touring',tour)
     if(!fromShore)this.setShore()
     this.time=this.readAt=this.idle=this.routeHintUntil=0
     this.audio.focus=0
     this.atlas.reset()
     this.compass.reset()
+    this.meter.reset()
     this.compass.view(this.world)
     this.world.sim.launch()
-    if(!tour)this.world.nav.release()
+    this.world.nav.flow.start(seed,this.settings.surges,this.practice)
+    this.world.nav.release()
     this.world.gates.reset(this.settings.light)
     this.timer.reset()
     this.screen.begin()
@@ -167,32 +179,47 @@ class Tide implements Receiver{
     }
     this.compass.draw(this.world,device,this.time>=this.readAt,this.atlas.route,this.settings.hints&&this.time<this.routeHintUntil)
     if(this.time<this.readAt)return
-    this.readAt=this.time+.094
+    this.readAt=this.time+(this.world.sim.state.freestyle?.023:this.world.sim.state.locked||this.world.sim.state.touchdown?.047:.094)
     const {stats:u,sim:{state:a}}=this.world
-    if(this.settings.stats){
-      label('#speed',Math.round(u.speed).toString())
-      label('#detail',u.shownUntil>u.time?u.move+'　'+u.detail:u.section+'　'+Math.floor(u.distance)+' m')
-      readout.style.transform='scaleX('+clamp(a.free?a.power:u.distance/1320)+')'
-    }
+    this.meter.draw(a,u,this.settings.stats,this.settings.hints)
+    const seek=$('#seekWave')
+    seek.hidden=!(this.isTouch&&a.ocean>0&&!a.hunt&&!a.locked&&!a.whitewater&&!a.freestyle)
+    const seeking=this.atlas.following
+    seek.setAttribute('aria-pressed',String(seeking))
+    label('#seekWave .verb',this.atlas.waiting?'等浪中':seeking?'取消':'寻浪')
+    const moving=!!(a.locked||a.freestyle)
+    const instruction=moving?ridingHint(a,device):this.atlas.waiting?(this.isTouch?'正在寻找能赶上的浪口':'正在寻找下一道浪　再按 J 取消'):
+      this.atlas.route?.bypass?'跟箭头绕开浪尾，再顺着卷向切入':
+      this.world.nav.rear||this.atlas.route&&!a.opposed?null:ridingHint(a,device)
     let text=''
     if(this.settings.hints){
       if(this.touring){
         if(this.time>.74&&this.time<4.3)text=this.isTouch?'轻触海面，接手冲浪':this.padActive?'拨动左摇杆，接手冲浪':'按方向键或拖动海面，随时接手'
-      }else if(a.hunt||a.land>.5){
+      }else if(a.hunt&&(!moving||a.outcome)||a.land>.5){
         text=this.compass.hint(this.world,device)
-      }else if(this.time>.88&&this.time<6.54&&!this.atlas.route){
+      }else if(instruction!==null){
+        text=instruction
+      }else if(this.time>.88&&this.time<6.54&&!this.atlas.route&&!a.picked){
         text=this.padActive?'左摇杆转向　RT 加速　A 腾跃　View 追逐':this.isTouch?'按住左右转向，可绕岛、掉头或冲上沙滩':'A / D 持续转向　 W / S 加减速　 空格腾跃　 G 召唤灵兽'
-      }else if(this.time>7.31&&this.time<11.45&&!this.atlas.route){
+      }else if(this.time>7.31&&this.time<11.45&&!this.atlas.route&&!a.air){
         text=this.padActive?'按下左摇杆打开海图':this.isTouch?'打开海图，点海面或岛屿标出方向':'N 查看海图　 B 回望　 C 切换视角　 Shift 慢动作'
-      }else if(this.settings.light==='passage'&&a.s>176&&a.s<220&&Math.abs(a.u)<9&&Math.cos(a.keel)>.7){
+      }else if(!a.ocean&&this.settings.light==='passage'&&a.s>176&&a.s<220&&Math.abs(a.u)<9&&Math.cos(a.keel)>.7){
         text='贴着浪壁穿过光圈，或向左绕开'
       }
     }
-    if(text&&hint.textContent!==text)hint.textContent=text
+    if(text&&hint.textContent!==text){
+      const breakAt=text.endsWith(' 飞出')?text.indexOf('　'):-1
+      if(breakAt<0)hint.textContent=text
+      else{
+        const action=document.createElement('strong')
+        action.textContent=text.slice(breakAt+1)
+        hint.replaceChildren(text.slice(0,breakAt+1),action)
+      }
+    }
     hint.classList.toggle('show',!!text)
   }
   private switch(mode:Mode){
-    this.input.clear()
+    this.input.clear(this.practice&&mode==='playing'&&this.mode==='playing')
     this.mode=mode
     this.last=this.idle=0
     root.dataset.mode=mode
@@ -216,8 +243,10 @@ class Tide implements Receiver{
       panel.scrollTop=0;panel.focus({preventScroll:true})
       return
     }
-    const content=which==='guide'?guide(this.settings,this.padActive?'gamepad':this.isTouch?'touch':'keyboard'):
-      which==='settings'?options(this.settings):which==='pause'?pause(!!this.world.sim.state.hunt&&!this.world.sim.state.outcome,this.world.sim.state.land>.5,!this.world.stats.ending):
+    const content=which==='guide'?guide(this.settings,this.padActive?'gamepad':this.isTouch?'touch':'keyboard',this.source==='menu'):
+      which==='settings'?options(this.settings):which==='pause'?pause(!!this.world.sim.state.hunt&&!this.world.sim.state.outcome,this.world.sim.state.land>.5,!this.world.stats.ending,
+        this.world.sim.state.picked,this.world.sim.state.laps,this.world.stats.best,
+        this.world.sim.state.bestStreak,this.world.sim.state.airTotal,this.world.sim.state,this.practice&&this.settings.surges):
       summary(this.world.stats,this.world.gates.crosses,this.settings.light==='passage')
     panel.innerHTML=content
     this.sizeLabel()
@@ -225,6 +254,11 @@ class Tide implements Receiver{
     panel.focus({preventScroll:true})
   }
   private back(){
+    if(this.mode==='closet'){
+      this.dressing!.close()
+      this.switch('menu')
+      return
+    }
     if(this.mode==='finish'){this.command('home');return}
     if(this.mode==='playing'){this.open('pause');return}
     if(this.mode==='menu'||this.mode==='loading'||this.saving)return
@@ -254,6 +288,7 @@ class Tide implements Receiver{
   private reflect(){
     const {settings:s}=this
     root.classList.toggle('stats',s.stats)
+    $('#lesson').hidden=!s.surges
     const button=$('[data-action="mute"]')
     button.innerHTML=icon(s.sound?'sound':'mute')
     const title=s.sound?'静音':'开启声音'
@@ -369,7 +404,10 @@ class Tide implements Receiver{
       if(k==='effects'||k==='score'){
         s[k]=input.valueAsNumber/100
         input.nextElementSibling!.textContent=input.value+'%'
-      }else if(k==='steady'||k==='hints'||k==='sound'||k==='stats')s[k]=input.checked
+      }else if(k==='stats'){
+        s.stats=input.checked
+        this.meter.toggle(s.stats)
+      }else if(k==='steady'||k==='hints'||k==='sound'||k==='surges')s[k]=input.checked
       remember(s)
       this.reflect()
       this.audio.apply()
@@ -411,6 +449,18 @@ class Tide implements Receiver{
   command(act:string){
     const mode=this.mode
     if(mode==='loading'||this.saving)return
+    if(act==='closet'&&mode==='menu'){
+      this.dressing??=new Dressing(this.world)
+      this.switch('closet')
+      this.dressing.open()
+      return
+    }
+    if(act==='wear'&&mode==='closet'){
+      const saved=this.dressing!.close(true)
+      this.switch('menu')
+      this.say(saved?'已换好，出发吧':'已换好，仅本次生效',1600)
+      return
+    }
     if(act==='mute'){
       this.settings.sound=!this.settings.sound
       remember(this.settings);this.reflect()
@@ -419,6 +469,14 @@ class Tide implements Receiver{
     }
     if(act==='fullscreen'){void this.fullscreen();return}
     if(act==='back'||act==='pause'){this.back();return}
+    if((act==='practice'||act==='lesson')&&this.settings.surges&&
+       (mode==='menu'||mode==='guide'&&this.source==='menu'||mode==='pause'&&this.practice)){
+      // Warm up at the same time on every attempt, independently of
+      // how long the opening shot was on screen.
+      this.setOff(false,false,false,true)
+      this.say(this.isTouch||this.padActive?'直行迎浪　入浪后向浪壁侧转向':'W 直行迎浪　Shift 慢放　R 重试',2040)
+      return
+    }
     if((act==='start'||act==='tour'||act==='chase')&&mode==='menu'){
       this.setOff(true,act==='tour',act==='chase');return
     }
@@ -430,7 +488,11 @@ class Tide implements Receiver{
       if(!this.world.sim.state.hunt)this.say('回到自由冲浪',1200)
       return
     }
-    if(act==='restart'&&(mode==='finish'||mode==='pause')){this.setOff(false,this.touring,!!this.world.sim.state.hunt);return}
+    if(act==='restart'&&(mode==='finish'||mode==='pause'||mode==='playing'&&this.practice&&!this.world.sim.state.hunt)){
+      this.setOff(false,this.touring,!!this.world.sim.state.hunt,this.practice,true)
+      if(this.practice)this.say('再试同一道浪',1120)
+      return
+    }
     if(act==='home'&&(mode==='finish'||mode==='pause')){
       this.takeControl()
       this.setShore()
@@ -439,11 +501,22 @@ class Tide implements Receiver{
     }
     if((act==='next'||act==='previous')&&mode==='menu'){this.theme(act==='next'?1:-1);return}
     if((act==='settings'||act==='guide')&&['menu','playing','pause'].includes(mode)){this.open(act);return}
+    if((act==='find'||act==='seek')&&mode==='playing'){
+      const a=this.world.sim.state
+      if(!a.hunt&&a.ocean>0&&!a.locked&&!a.whitewater){
+        if(this.touring)this.takeControl()
+        const message=this.atlas.seek(a)
+        this.readAt=0;this.routeHintUntil=0
+        if(message)this.say(message,1420)
+      }
+      return
+    }
     if(act==='chart'&&(mode==='playing'||mode==='pause')&&!this.world.stats.ending){
       this.open('chart');return
     }
     if(mode==='chart'){
       if(act==='chart')this.back()
+      if(act==='find')this.atlas.nextWave(this.world.sim.state)
       if(act.startsWith('mark-'))this.atlas.choose(Number(act.slice(5)),this.world.sim.state)
       if(act==='sail'||act==='unmark'){
         if(this.touring)this.takeControl()
@@ -453,6 +526,9 @@ class Tide implements Receiver{
         this.back()
         this.readAt=0
         this.routeHintUntil=act==='sail'?this.time+4.15:0
+        // Commit a replacement label and bearing on the same frame as
+        // the chart closes, even when the previous course is still active.
+        this.hud(0)
       }
       return
     }
@@ -496,6 +572,7 @@ class Tide implements Receiver{
     }
     if(act==='hud'){
       this.settings.stats=!this.settings.stats
+      this.meter.toggle(this.settings.stats)
       this.reflect()
       remember(this.settings)
     }
@@ -546,6 +623,7 @@ class Tide implements Receiver{
       }
     }
     if(e.target instanceof HTMLInputElement&&e.target!==rewind&&code!=='KeyM')return false
+    if(mode==='menu'&&code==='KeyL'){this.command('practice');return true}
     if(mode==='menu'&&code==='KeyT'){this.command('tour');return true}
     if(mode==='menu'&&(code==='Space'||code==='Enter')){this.command('start');return true}
     if(mode==='menu'&&(code==='ArrowRight'||code==='ArrowLeft')){this.theme(code==='ArrowRight'?1:-1);return true}
@@ -554,7 +632,7 @@ class Tide implements Receiver{
       return true
     }
     if(mode==='photo'&&code==='Enter'){this.command('save');return true}
-    const action=({KeyN:'chart',KeyG:'chase',KeyB:'rear',KeyC:'view',KeyP:'photo',KeyF:'fullscreen',KeyM:'mute',KeyH:'hud',KeyI:'guide',KeyR:'restart'} as Record<string,string>)[code]
+    const action=({KeyJ:'find',KeyN:'chart',KeyG:'chase',KeyB:'rear',KeyC:'view',KeyP:'photo',KeyF:'fullscreen',KeyM:'mute',KeyH:'hud',KeyI:'guide',KeyR:'restart'} as Record<string,string>)[code]
     if(action){this.command(action);return true}
     return false
   }

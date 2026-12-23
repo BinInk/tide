@@ -282,11 +282,12 @@ export abstract class BaseWorld implements World {
     this.camera.quaternion.premultiply(this.chaseTurn.setFromAxisAngle(Y,-glance*1.14))
     this.camera.updateMatrixWorld(true)
   }
-  protected frame(eye:T.Vector3,target:T.Vector3,fov:number,bank:number,dt:number) {
+  protected frame(eye:T.Vector3,target:T.Vector3,fov:number,bank:number,dt:number,follow=5.8,up?:T.Vector3) {
     if(this.shooting)return
     const camera=this.camera
     camera.position.copy(eye)
-    camera.up.set(0,1,0)
+    if(up)camera.up.copy(up)
+    else camera.up.set(0,1,0)
     camera.lookAt(target)
     fov-=this.track(eye,dt)
     if(this.stats.ending>0&&camera.aspect<1.2){
@@ -294,7 +295,7 @@ export abstract class BaseWorld implements World {
     }
     camera.rotateZ(this.settings.steady?0:bank)
     const adjusted=clamp(fov+clamp(1-camera.aspect)*28,24,90)
-    camera.fov=this.snap?adjusted:damp(camera.fov,adjusted,5.8,dt)
+    camera.fov=this.snap?adjusted:damp(camera.fov,adjusted,follow,dt)
     this.snap=false
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld(true)
@@ -303,6 +304,9 @@ export abstract class BaseWorld implements World {
     this.shooting=enabled
     if(enabled) {
       this.savedCam.copy(this.camera)
+      // Photo orbits use gravity even when the chase camera has just
+      // passed over the subject. Preserve its roll in photoOffset.
+      this.camera.up.set(0,1,0)
       this.photoSpherical.setFromVector3(this.reference.copy(this.camera.position).sub(this.pivot))
       this.photoYaw=this.photoSpherical.theta
       this.photoFov=this.camera.fov

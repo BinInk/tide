@@ -130,7 +130,7 @@ input[type=checkbox]:checked::before{transform:translateX(18px)}
  #top{gap:0;right:13px}.wordmark{gap:7px;font-size:10px}
  #shade{background:linear-gradient(0deg,#001123a6,transparent 55%),linear-gradient(180deg,#021c2f57,transparent 24%)}
  .hero{bottom:calc(var(--foot) + 91px);width:100%;left:0;text-align:center}
- .location{display:none}h1{font-size:clamp(78px,min(27vw,14vh),133px);margin:0 .04em .16em -.02em}
+ .location{display:none}h1{font-size:clamp(78px,min(27vw,14vh),133px);margin:0 auto .16em}
  .scene{bottom:var(--foot);left:50%;right:auto;transform:translateX(-50%)}
  .actions{justify-content:center}.mainButton{height:3.18em}
  .selector,#change{height:40px}
@@ -205,8 +205,9 @@ input[type=checkbox]:checked::before{transform:translateX(18px)}
  #game.pursuing.touch #hint{bottom:calc(var(--foot) + 71px);top:auto;max-width:80%;padding:6px 17px}
 }
 @media(max-width:675px) and (orientation:portrait){
- .actions{display:grid;grid-template-columns:auto auto;gap:4px 27px;justify-content:center}
- .actions .mainButton{grid-column:1/3;justify-self:center;padding:0 1.86em}
+ .actions{display:grid;grid-auto-flow:row;grid-template-columns:repeat(3,auto);gap:4px clamp(11px,4vw,26px);justify-content:center}
+ .actions:has(#lesson[hidden]){grid-template-columns:auto auto}
+ .actions .mainButton{grid-column:1/-1;justify-self:center;padding:0 1.86em}
  .actions .guide{letter-spacing:.062em}
  .hero{bottom:calc(var(--foot) + 78px)}
  .hero h1{font-size:clamp(66px,min(26vw,12vh),119px);margin-bottom:.06em}
@@ -233,11 +234,20 @@ input[type=checkbox]:checked::before{transform:translateX(18px)}
  .actions .guide{font-size:11px;gap:4px}
  #game[data-mode="playing"] #top{gap:2px}
 }
+@media(max-width:620px) and (orientation:landscape){
+ .actions{display:grid;grid-template-columns:repeat(3,auto);gap:1px 17px}
+ .actions .mainButton{grid-column:1/-1;justify-self:start}
+ .actions:has(#lesson[hidden]){grid-template-columns:auto auto}
+ .hero{bottom:var(--foot)}
+}
 @media(max-width:550px) and (orientation:landscape){
  #game[data-mode="playing"] #top button[data-action="mute"],
  #game[data-mode="playing"] #top button[data-action="settings"]{display:none}
  .location{display:none}
- .hero{bottom:calc(var(--foot) + 41px)}
+ .actions{column-gap:11px}
+}
+@media(max-width:435px) and (orientation:landscape){
+ .actions .guide svg{display:none}
 }
 
 #pursuit.sailing .pearls{display:none}
@@ -306,3 +316,195 @@ input[type=checkbox]:checked::before{transform:translateX(18px)}
  padding:0 17px;border-radius:37px;border:1px solid #edf6fa4d;background:#081c2557;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px)}
 #studio .portrait[aria-pressed=true]{color:#10303d;background:#ffeecd;border-color:#fff9}
 @media(max-width:710px){#studio .portrait{top:calc(var(--top) + 56px);font-size:12px;min-height:39px;gap:5px;padding:0 12px}}
+
+/* The flight readout occupies the odometer's place for a few seconds. */
+#game[data-burst] #readings{opacity:1}
+#readings::before{content:"";position:absolute;inset:-53px -68px -51px -78px;background:radial-gradient(ellipse at 46% 51%,#031b2b57 0%,#02172727 46%,transparent 70%);pointer-events:none;z-index:-1}
+#readings{isolation:isolate}
+[data-burst] #speed{font-weight:350}
+[data-burst] #detail{font-weight:500;font-size:clamp(13px,1.03vw,20px)}
+[data-burst] #fill{background:#ffe9aa;box-shadow:0 0 10px #ffbf5a8a;transition:transform .089s linear}
+[data-burst=loop] #fill,[data-burst=exit] #fill{background:#d1ffff;box-shadow:0 0 10px #61ddea9e;transition-duration:.05s}
+[data-burst] .progress{height:2px;margin:.16em 0 .59em;box-shadow:0 1px 6px #04233140}
+#panel p.record{color:var(--gold);font-variant-numeric:tabular-nums;margin:-6px 0 21px}
+@media(max-width:700px),(max-height:515px){
+ #readings small{font-size:11px}
+ #readings .progress{width:7.47em}
+ [data-burst] #speed{font-size:31px}
+ [data-burst] #detail{font-size:12px}
+ [data-burst] #hint{padding:6px 15px}
+}
+@media(max-height:515px){
+ #game.touch[data-burst] #hint{top:auto;bottom:calc(var(--foot) + 65px);left:50%;transform:translateX(-50%);max-width:64%;white-space:nowrap}
+}
+@media(max-height:340px),(max-width:410px) and (max-height:555px){
+ #game.touch[data-burst] #hint{display:none}
+}
+
+/* Airborne trim stays within the existing speed instrument. */
+#balance{display:none;align-items:center;gap:.74em;margin-top:.6em;font-size:clamp(12px,.97vw,18px);font-weight:450;letter-spacing:.084em;white-space:nowrap}
+:is([data-burst=air],[data-burst=land],[data-burst=miss]) #balance{display:flex}
+#balance>span:first-child{position:relative;display:none;width:78px;height:18px;align-items:center;justify-content:center}
+[data-burst=air] #balance>span:first-child{display:flex}
+#balance>span:first-child::before{content:'';height:1px;position:absolute;left:0;right:0;background:#fff6}
+#balance i{position:absolute;width:6px;height:6px;border:solid currentColor;border-width:1.5px 1.5px 0 0;filter:drop-shadow(0 1px 3px #003246cc)}
+#balance i:first-child{transform:translateX(calc(-9px - var(--span))) rotate(45deg)}
+#balance i:last-child{transform:translateX(calc(9px + var(--span))) rotate(-135deg)}
+#balance b{box-sizing:border-box;width:6px;height:6px;border:1px solid;transform:rotate(45deg);transition:.12s ease}
+[data-burst=air] #balance[data-cue=set]{color:#d6fffa}
+[data-burst=air] #balance:is([data-cue=set],[data-cue=open]) b{background:currentColor;box-shadow:0 0 9px 1px #70ffe5}
+[data-burst=air] #balance[data-cue=open],[data-burst=land] #detail{color:#ffe7a0;text-shadow:0 1px 6px #332104c4}
+[data-burst=air] #fill{background:#d4fff8;box-shadow:0 0 9px #70ffe5a0;transition-duration:.035s}
+[data-burst=miss] #fill{background:#ffd2b6}
+[data-burst=land] #fill,[data-burst=miss] #fill{transition-duration:.055s}
+#rollPad,#touch [data-input=tweak]{display:none;position:absolute;bottom:70px}
+#rollPad{left:0;gap:7px}
+#touch [data-input=tweak]{right:67px}
+.aloft #rollPad{display:flex}
+.aloft #touch [data-input=tweak]{display:block}
+.aloft #stick i{transform:translate(var(--axis,0),var(--vertical,0));box-shadow:0 0 12px #e7fff47d}
+.aloft #stick{border-color:#ccfff3c7}
+.aloft #stick i::before,.aloft #stick i::after{position:absolute;left:50%;width:7px;height:7px;content:"";border:solid #113c54be;border-width:1.75px 1.75px 0 0;border-radius:1px}
+.aloft #stick i::before{top:26%;transform:translateX(-50%) rotate(-45deg)}
+.aloft #stick i::after{bottom:26%;transform:translateX(-50%) rotate(135deg)}
+.touch.aloft #hint{bottom:calc(var(--foot) + 146px)}
+@media(max-width:675px) and (orientation:portrait){
+  #rollPad,#touch [data-input=tweak]{bottom:62px}
+  #touch [data-input=tweak]{right:58px}
+  .touch.aloft #hint{bottom:calc(var(--foot) + 128px)}
+}
+@media(max-height:515px){
+  #rollPad,#touch [data-input=tweak]{bottom:65px}
+  #game.touch.aloft[data-burst] #hint{display:none}
+  #balance{font-size:11px}
+}
+@media(max-width:379px) and (orientation:portrait){
+  #rollPad{gap:5px}
+  #touch [data-input=tweak]{right:53px}
+}
+#panel .practice{display:block;margin:0 auto 1.1em;border:1px solid #ffe6a74a;background:#ffd98409;color:#ffe8ad;font-size:.94em;letter-spacing:.1em;padding:.8em 1.3em;border-radius:100px}
+#panel .practice:hover{background:#ffd9841a}
+#findSet{gap:6px;background:#78e4d216;border:1px solid #a7f4f483;color:#c2fdf5;letter-spacing:.11em;border-radius:40px;padding:8px 15px;font-size:13px;white-space:nowrap}
+#findSet:hover{background:#78e4d234}
+#findSet svg{width:17px;height:17px}
+#findSet+#homeBreak{margin-left:0;white-space:nowrap}
+@media(max-width:730px),(max-height:540px){
+ #findSet{padding:5px 9px;font-size:12px}
+ #findSet svg{display:none}
+ #isleLabel{flex-shrink:1;min-width:0}
+ #isleLabel span{line-height:1.35}
+}
+@media(max-width:417px){
+ #game[data-mode=chart] #panel .head{gap:5px}
+ #findSet+#homeBreak{padding:5px 7px}
+ #game[data-mode=chart] .head .log{font-size:10px}
+ .plotButtons{flex-shrink:0}
+}
+#game[data-mode=chart] .head h2,#game[data-mode=chart] .log{white-space:nowrap}
+@media(max-width:360px){
+ #game[data-mode=chart] .log{display:none}
+ #game[data-mode=chart] #isleLabel span{font-size:11px;letter-spacing:0}
+ #game[data-mode=chart] #plot .mainButton{padding-inline:.85em}
+}
+
+/* The clear half of the fitting room is also the camera's framing guide. */
+#top [data-action=closet]{gap:6px;height:38px;border:1px solid #fff5;border-radius:24px;padding:0 15px;background:#1228324a;backdrop-filter:blur(12px);font-size:13px;letter-spacing:.06em}
+#top [data-action=closet] svg{width:18px;height:18px}
+#closet{position:absolute;inset:0;--side:clamp(348px,32vw,476px);font-size:14px;color:#fff9ee}
+.turn{position:absolute;inset:0 calc(var(--side) + var(--right)*2) 0 0;touch-action:none;cursor:grab;display:flex;align-items:center;justify-content:flex-end;flex-direction:column;outline-offset:-5px}
+.turn:active{cursor:grabbing}
+.turn small{pointer-events:none;font-size:12px;text-shadow:0 1px 5px #051821,0 2px 13px #051821;letter-spacing:.16em;margin:12px auto max(3vh,env(safe-area-inset-bottom))}
+.try,.wardrobe{border:1px solid #f4ffff38;background:linear-gradient(150deg,#152d3ad9,#10252be6);box-shadow:0 15px 56px #121e322b;backdrop-filter:blur(25px) saturate(1.16);-webkit-backdrop-filter:blur(25px) saturate(1.16)}
+.try,.faces,.fittings b{display:flex;align-items:center;gap:4px}
+.try{padding:4px;border-radius:40px}
+#closet button{border-radius:24px;min-height:34px;padding:0 1.2em;white-space:nowrap}
+#closet button:hover{background-color:#efffff18}
+#closet button[aria-pressed=true],#closet [data-action=wear]{color:#15353e;background:#fff1d4;text-shadow:none;font-weight:600}
+.wardrobe{position:absolute;right:var(--right);width:var(--side);top:50%;transform:translateY(-50%);border-radius:26px;max-height:90%;padding:14px 24px 20px;display:flex;flex-direction:column}
+.wardrobe header,.wardrobe footer,.fittings>div,.fittings label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wardrobe h2{font:400 32px Tide,serif;letter-spacing:.09em;margin:3px 0}
+.wardrobe header{margin-bottom:12px}
+#closet [data-action=back]{font-size:25px;width:36px;padding:0;color:#fff9eecc;font-weight:300}
+.fittings{overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;padding:0 4px}
+.fittings>div,.fittings label{min-height:54px}
+.fittings .faces{background:#06141e4d;padding:4px;border-radius:27px;margin:4px auto 8px;min-height:0}
+#closet .faces button{flex:1;min-height:38px;letter-spacing:.15em}
+.fittings label span,.fittings em{color:#e1eceec9;font-size:12px;font-style:normal}
+.fittings label span:first-of-type{margin-left:18px}
+.fittings input{flex:1;min-width:50px;height:22px;cursor:pointer;accent-color:#ffe5b2;touch-action:none}
+.fittings b{gap:7px;font-weight:400}
+.fittings em{margin-right:auto}
+.fittings b button{border:1px solid #d2faf933}
+#closet [data-pick=tone],#closet [data-pick=suit]{padding:3px;width:34px;height:34px;background:none}
+#closet [data-pick=tone][aria-pressed=true],#closet [data-pick=suit][aria-pressed=true]{border-color:#fff1d4;box-shadow:0 0 0 1px #fff1d4}
+.fittings i{width:100%;height:100%;border-radius:100%;box-shadow:inset 0 1px 4px #fdfcff46}
+.wardrobe footer{border-top:1px solid #fffffa24;padding-top:16px;margin-top:12px}
+#closet .reset-look{color:#e3f1f2d9;padding:0 8px}
+#closet [data-action=wear]{min-height:44px;flex:.8;letter-spacing:.1em}
+@media(max-width:800px),(max-height:650px){
+ #closet{font-size:13px;--side:318px}
+ .wardrobe{right:2vw;border-radius:21px;padding:10px 16px 14px;max-height:94%}
+ .turn{right:calc(var(--side) + 4vw)}
+ .wardrobe h2{font-size:24px}.wardrobe header{margin-bottom:4px}
+ .fittings>div,.fittings label{min-height:44px}
+ .wardrobe footer{padding-top:8px;margin-top:7px}
+ #closet button{padding:0 .88em}
+ .turn small{margin:7px auto 13px}
+}
+@media(max-aspect-ratio:9/10),(max-width:450px),(max-width:610px) and (max-aspect-ratio:6/5){
+ #closet{--bottom:min(51%,448px);font-size:13px}
+ .wardrobe{top:auto;transform:none;left:0;bottom:0;width:100%;height:var(--bottom);border-radius:24px 24px 0 0;padding:8px max(20px,5vw) max(10px,env(safe-area-inset-bottom))}
+ .fittings>div,.fittings label{min-height:42px}
+ .turn{inset:0 0 var(--bottom)}
+ .turn small{margin:5px auto max(9px,1.5vh);font-size:11px}
+ .wardrobe footer{margin-top:auto}
+}
+@media(min-width:451px) and (max-width:610px) and (min-aspect-ratio:6/5){
+ #closet{--side:clamp(234px,47vw,280px);font-size:12px}
+ .wardrobe{top:50%;bottom:auto;left:auto;right:max(1.5vw,env(safe-area-inset-right));transform:translateY(-50%);width:var(--side);height:96%;max-height:96%;padding:5px 10px 7px;border-radius:18px}
+ .turn{inset:0 calc(var(--side) + max(3vw,env(safe-area-inset-right))) 0 0}
+ .turn small,.fittings em{display:none}
+ .try{gap:2px;margin:4px auto max(6px,env(safe-area-inset-bottom))}
+ #closet button{padding:0 .56em;min-height:30px}
+ #closet .try button{padding:0 .52em}
+ .wardrobe h2{font-size:20px}
+ .wardrobe header{margin-bottom:0}
+ #closet .faces button{min-height:30px}
+ .fittings .faces{margin:0 auto 3px}
+ .fittings label span:first-of-type{margin-left:1px}
+ .fittings>div,.fittings label{gap:5px;min-height:37px}
+ .wardrobe footer{padding-top:5px;margin-top:4px}
+ #closet [data-action=wear]{min-height:36px}
+}
+@media(max-width:550px){
+ #top [data-action=closet]{padding:0 9px;gap:4px;font-size:12px}
+ #top [data-action=closet] svg{display:none}
+}
+@media(max-width:346px){
+ .wordmark{font-size:0}
+ .wordmark svg{width:33px}
+}
+@media(max-width:365px){
+ #top [data-action=closet] span{display:none}
+ #top [data-action=closet] svg{display:block}
+}
+
+#touch #seekWave{position:absolute;left:0;bottom:70px;min-width:91px;height:45px;padding:0 13px;gap:7px}
+#touch #seekWave [data-icon] svg{width:18px;height:18px}
+#touch #seekWave[aria-pressed=true]{background:#e8fffae3;color:#123d47;text-shadow:none}
+.aloft #touch #seekWave{display:none}
+@media(max-width:640px),(max-height:500px){
+  #touch #seekWave{bottom:62px;min-width:79px;height:42px;padding:0 10px;gap:5px}
+}
+
+
+/* One gold cue, shared by the height strip and the touch takeoff. */
+[data-burst=loop] .progress{position:relative;height:3px;border-radius:4px}
+[data-burst=loop] #fill{border-radius:inherit}
+[data-burst=loop] #readings::before{background:radial-gradient(ellipse at 45% 51%,#00233588 0%,#02172744 44%,transparent 72%)}
+[data-burst=loop] #hint{background:#061f2c8f;box-shadow:inset 0 0 0 1px #ecffff1c}
+#game.takeoff[data-burst=loop] #fill{background:#ffe08c;box-shadow:0 0 9px #ffb335b0}
+#game.takeoff[data-burst=loop] .progress::after{content:"";position:absolute;left:var(--lip-mark);top:50%;width:6px;height:6px;border-radius:50%;background:#fff6d4;transform:translate(-50%,-50%);transition:left .05s linear;box-shadow:0 0 8px #ffa626}
+#hint strong{padding:.33em .87em;margin-right:-.55em;border-radius:2em;color:#123746;background:linear-gradient(100deg,#fff3cd,#ffdd92);text-shadow:none;font-weight:600;letter-spacing:.045em}
+#game.takeoff[data-burst=loop] #hint{background:#071f2db0}
+#game.takeoff #touch [data-input="jump"]:not(.on){border-color:#ffe599;color:#fff2c7;background:#55370f66;box-shadow:0 0 0 3px #ffdf7526}

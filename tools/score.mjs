@@ -287,3 +287,37 @@ for(let i=0;i<6;i++){
   }
 }
 encode(feet,-23.64,128,'steps')
+
+// Four short phrases from the same instruments and water recording.
+// The lift and dive are left without a pitched attack. Replaying the
+// wave faster or slower never forces an early cadence into the score.
+bus.fill(0)
+for(const [j,key] of [69,76,81].entries()){
+  note(j===1?'piano':'guitar',key,.016+.097*j,.268-j*.038,1.73-.164*j,.26*j-.29)
+  air(key-12,.059+.143*j,1.597,.021-.003*j,.34-.26*j)
+}
+function wash(t,duration,offset,low,high,pan){
+  const buff=decode('waves.mp3',1,['-af','highpass=f=61,lowpass=f=1300,lowpass=f=2140'],['-ss',String(offset),'-t','6'])
+  const level=.13/rms(buff)
+  // Resample a swash continuously, weight its crest with a sine window.
+  place(t,duration,pan,(s,q)=>{
+    const f=rate*s*(low+(high-low)*q*.5)
+    const i=Math.floor(f)
+    return (buff[i]+(f-i)*(buff[i+1]-buff[i]))*level*pow(sin(q*Math.PI),2.6)
+  })
+}
+wash(3.18,1.88,12.93,.731,.393,-.42)
+wash(3.45,1.67,29.61,.682,.361,.284)
+wash(5.72,1.19,17.45,.411,1.04,-.081)
+wash(5.86,1.21,37.61,.52,.933,.341)
+for(const [j,key] of [62,69,74,81].entries()){
+  note(j<2?'piano':'guitar',key,7.561+.063*j,.246-.042*j,1.62+.087*j,.213*j-.341)
+  air(key-12,7.529+.132*j,1.68,.028-.003*j,.36-.194*j)
+}
+const flight=hall(bus.subarray(0,rate*2*11),.64)
+for(const [t,n,level] of [[0,3,-28.3],[3,2.5,-26.5],[5.5,2,-26.7],[7.5,3.5,-28.3]]){
+  const part=flight.subarray(t*rate*2,(t+n)*rate*2)
+  const gain=floorGain(level)/rms(part)
+  for(let i=0;i<part.length;i++)part[i]*=gain*smooth(i/(rate*2*.028))*smooth((part.length-i)/(rate*2*.566))
+}
+encode(flight,20*Math.log10(rms(flight)),160,'rush')

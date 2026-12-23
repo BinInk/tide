@@ -129,3 +129,4 @@ dst.parent.mkdir(exist_ok=True,parents=True)
 dst.write_bytes(struct.pack("<4sIII",b'TIDE',n,len(tri)*3,1)+out.tobytes()+tri.tobytes())
 print(dst,n,'vertices',len(tri),'triangles',dst.stat().st_size,'bytes')
 print('Bone coverage',np.round(w.sum(0)))
+

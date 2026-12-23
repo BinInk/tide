@@ -1,27 +1,47 @@
 import { clamp, Compression, damp, mix, smooth, TAU } from '../core/math.ts'
 import { stats, type Controls, type Effects } from '../core/game.ts'
+import { rushState } from '../rush/field.ts'
 import { catalog } from '../core/catalog.ts'
 
 const {sin,cos,abs,max,min,atan2}=Math
 // u measures arc length. The parameterization continues past vertical, so a
 // barrel can form over the board without a height-field singularity.
 export const LIP=10.7
-export const swell=(s:number,t:number)=>.67*sin(.047*s-.51*t)+.46*sin(.031*s+.34*t+.73)
-export const waveRadius=(s:number,t:number)=>3.16+.215*sin(s*.083-t*.64+.4)+.16*sin(s*.035+.57*t)
-export const curl=(s:number,t:number)=>(1-smooth(1285,1324,s)+smooth(1347,1421,s))*smooth(-.53,.77,sin(.037*s-.057*t-.58)+.23*cos(.089*s-.37*t+.92))
+// Oblique wave trains cross the reef. The crest translates across the
+// face, then pitches forward as the travelling peak reaches each section.
+// Keep the guided passage at the same phase on the long period.
+export function swell(s:number,t:number,band=0){
+  const small=.67*sin(.047*s-.51*t)+.46*sin(.031*s+.34*t+.73)
+  return band?small+band*(1.89*sin(.072*s-.893*t+.42*sin(.023*s+.21*t))+
+    .612*sin(.114*s-1.419*t+.634)):small
+}
+export function waveRadius(s:number,t:number,band=0){
+  const r=3.16+.215*sin(s*.083-t*.64+.4)+.16*sin(s*.035+.57*t)
+  return band?r+band*(.352*cos(.072*s-.893*t)+.167*sin(.123*s-1.04*t)):r
+}
+export function curl(s:number,t:number,band=0){
+  const shelf=1-smooth(1285,1324,s)+smooth(1347,1421,s)
+  const slow=.037*s-.057*t-.58
+  const old=shelf*smooth(-.53,.77,sin(slow)+.23*cos(.089*s-.37*t+.92))
+  if(!band)return old
+  const peel=.06*s-.618*t-.48+.44*sin(.021*s-.122*t)
+  const rolling=smooth(-.49,.74,sin(peel)+.287*cos(.107*s-1.26*t+.94))
+  const passage=smooth(.41,.97,sin(slow))
+  return mix(old,rolling,band*(1-.983*passage))
+}
 export function chop(u:number,s:number,t:number) {
   const open=smooth(-.4,-6,u)
   return (.058*sin(.77*u+.35*s+1.84*t)+.037*cos(1.54*u-.53*s+.92*t)+.017*sin(3*u+.91*s+3.15*t))*(.48+.81*open)
     +open*(.154*cos(u*.44+t*1.58-s*.13)+.18*sin(u*.267+t*1.23+s*.152))
 }
-export function wave(u:number,s:number,t:number,tideOffset=0,opening=0) {
-  const r=waveRadius(s,t)
-  const offset=swell(s,t)-1.13
+export function wave(u:number,s:number,t:number,tideOffset=0,opening=0,band=0) {
+  const r=waveRadius(s,t,band)
+  const offset=swell(s,t,band)-1.13
   if (u<=0) return {x:offset+u,y:chop(u,s,t)}
   const angle=min(u,3.3)/3.16
   const x=r*sin(angle),y=r*(1-cos(angle))
   if (u<=3.3) return {x:offset+x,y:y+chop(u,s,t)}
-  const k=curl(s,t-tideOffset)*(1-opening)
+  const k=curl(s,t-tideOffset,band)*(1-opening)
   const v=(u-3.3)/(LIP-3.3)
   const swellY=.41*sin(.17*s-.75*t)+.26*sin(.48*s+t*1.61)
   const lean=.37*cos(.193*s-.86*t)+.17*sin(.817*s-t*2.05)
@@ -62,11 +82,30 @@ function hermite(a:number,b:number,m:number,n:number,t:number){
 // Mirror of wave() for the fine ocean mesh. Camera, physics, spray and surface
 // are driven by the same simulation time and world-space distance.
 export const waveField=`
-  uniform float tideOffset;
+  uniform float tideOffset,reefBand;
   uniform vec2 channel;
   float ease(float a,float b,float x){float u=clamp((x-a)/(b-a),0.,1.);return u*u*(3.-2.*u);}
-  float swell(float s,float t){return .67*sin(.047*s-.51*t)+.46*sin(.031*s+.34*t+.73);}
-  float barrel(float s,float t){t-=tideOffset;return (1.-channel.y*(1.-ease(12.,48.,abs(s-channel.x))))*(1.-ease(1285.,1324.,s)+ease(1347.,1421.,s))*ease(-.53,.77,sin(.037*s-.057*t-.58)+.23*cos(.089*s-.37*t+.92));}
+  float swell(float s,float t){
+    float small=.67*sin(.047*s-.51*t)+.46*sin(.031*s+.34*t+.73);
+    if(reefBand>0.)small+=reefBand*(1.89*sin(.072*s-.893*t+.42*sin(.023*s+.21*t))+.612*sin(.114*s-1.419*t+.634));
+    return small;
+  }
+  float backwash(float s,float t){
+    float r=3.16+.215*sin(s*.083-t*.64+.4)+.16*sin(s*.035+.57*t);
+    if(reefBand>0.)r+=reefBand*(.352*cos(.072*s-.893*t)+.167*sin(.123*s-1.04*t));
+    return r;
+  }
+  float barrel(float s,float t){
+    t-=tideOffset;
+    float slow=.037*s-.057*t-.58;
+    float old=(1.-ease(1285.,1324.,s)+ease(1347.,1421.,s))*ease(-.53,.77,sin(slow)+.23*cos(.089*s-.37*t+.92));
+    if(reefBand>0.){
+      float peel=.06*s-.618*t-.48+.44*sin(.021*s-.122*t);
+      float rolling=ease(-.49,.74,sin(peel)+.287*cos(.107*s-1.26*t+.94));
+      old=mix(old,rolling,reefBand*(1.-.983*ease(.41,.97,sin(slow))));
+    }
+    return old*(1.-channel.y*(1.-ease(12.,48.,abs(s-channel.x))));
+  }
   float rise(float u,float s,float t){
     float width=ease(-.4,-6.,u);
     return (.058*sin(.77*u+.35*s+1.84*t)+.037*cos(1.54*u-.53*s+.92*t)+.017*sin(3.*u+.91*s+3.15*t))*(.48+.81*width)
@@ -76,7 +115,7 @@ export const waveField=`
     return a+t*(m+t*((3.-2.*t)*(b-a)+(t-2.)*m+(t-1.)*n));
   }
   vec3 water(float u,float s,float t,float k){
-    float r=3.16+.215*sin(s*.083-t*.64+.4)+.16*sin(s*.035+.57*t);
+    float r=backwash(s,t);
     float offset=swell(s,t)-1.13;
     float ripple=rise(u,s,t);
     if(u<=0.)return vec3(offset+u,ripple,-s);
@@ -125,7 +164,7 @@ function surfState(){
     thrust:0,driveCycle:0,lateral:0,attack:0,elevate:0,current:0,
     free:0,scatter:0,handoff:0,pass:0,shoulder:0,land:0,shore:-100,pace:0,stride:0,leadLeg:1,landSlope:0,landCross:0,distance:0,
     keel:0,heading:0,reverse:0,reverseTime:0,rearSpeed:0,camYaw:0,camYawVelocity:0,camZ:0,camVZ:0,bankAngle:0,
-    lookBack:0,...encounterState}
+    lookBack:0,...rushState,...encounterState}
 }
 export type SurfState=ReturnType<typeof surfState>
 export class SurfSim {

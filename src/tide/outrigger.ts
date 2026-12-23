@@ -89,3 +89,4 @@ export function outrigger(scene:Node,mat:T.ShaderMaterial,accent:number){
   r.layers.enable(1)
   return boat
 }
+

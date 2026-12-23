@@ -1,7 +1,7 @@
 听潮 / WILDFLOW
 
 潮汐之间
-Original score, arrangement, passage chord and mix for this game.
+Original score, arrangement, passage chord, flight cues and mix for this game.
 Soft piano and fingerstyle nylon guitar samples under CC0 1.0
 Meta Open Sound, Meta Piano and Meta Nylon Guitar
 https://github.com/facebookincubator/Meta-open-sound/tree/a35af6ccc89efbb119778d41d12db03ecafb3889/systems/instruments

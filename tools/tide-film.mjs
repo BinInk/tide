@@ -1,27 +1,53 @@
 // Reproduce the ride with exactly the same simulation, renderer, grade
 // and mixer as the downloadable game. The only inputs are a controller
-// trace and the monotonic playback clock. One raw RGBA read per frame.
+// trace and the monotonic playback clock. Only the two shore studies use a fixed lens.
 import { chromium } from 'playwright'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, writeFile, rename } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { downTheLine, upTheLine, pairedSeconds, pairedSeed, swingBack, returnFront, returnSeed, returnSeconds } from './direction-line.mjs'
+import { openRide, tooLate, seaSeed, seaSeconds, lateSeconds, rideCrest, crestSeconds, crestSeed } from './sea-line.mjs'
+import { line, airSeed, airSeconds, observe, reefSeed, reefSeconds } from './air-line.mjs'
+import { ride, rushSeed, rushSeconds, firstPerson, headSeed, headSeconds } from './rush-line.mjs'
 import { adventure } from './spirit-line.mjs'
 import { controls } from '../src/tide/line.ts'
+import { shots, studyPeople } from './look-film.mjs'
+import { chapters as moves, carveControls } from './carve-line.mjs'
+import { study } from './carve-film.mjs'
+const faces=process.argv.includes('--looks')
+const carve=faces||process.argv.includes('--carve')
+const chapters=faces?shots:moves
+const head=process.argv.includes('--head')
+const air=process.argv.includes('--air')
+const reef=process.argv.includes('--reef')
+const opposed=process.argv.includes('--against')
+const paired=opposed||process.argv.includes('--with')
+const duel=paired||process.argv.includes('--duo')
+const openLine=process.argv.includes('--open')
+const ocean=openLine||process.argv.includes('--sea')
+const late=process.argv.includes('--late')
+const bank=process.argv.includes('--bank')
+const crest=process.argv.includes('--crest')
+const revisit=process.argv.includes('--return')
+const wild=ocean||late||bank||paired||crest||revisit
+const evening=paired&&!process.argv.includes('--passage')
+const rush=wild||reef||air||head||process.argv.includes('--rush')
 const portrait=process.argv.includes('--portrait')
 const expedition=portrait||process.argv.includes('--chase')
 const draft=process.argv.includes('--draft')
 const test=process.argv.includes('--test')
 const folder=resolve('.qa/film')
 await mkdir(folder,{recursive:true})
-const base=resolve(folder,(portrait?'portrait-':expedition?'chase-':'')+(draft?'rough':test?'sample':'cut'))
+const base=resolve(folder,(openLine?'open-':faces?'looks-':carve?'carve-':paired?(opposed?'against-':'with-'):duel?(ocean?'early-':'coast-'):revisit?'return-':crest?'crest-':ocean?'ocean-':late?'late-':bank?'bank-':reef?'reef-':air?'air-':head?'head-':rush?'rush-':portrait?'portrait-':expedition?'chase-':'')+(draft?'rough':test?'sample':'cut'))
 const host=process.env.GAME_URL||'http://127.0.0.1:4176/tide.html'
-const width=+(process.env.FILM_WIDTH||(draft?1440:3840)),height=width*9/16
-const fps=60,frames=+(process.env.FRAMES||Math.round((test?4:portrait?8:expedition?53.76:46.08)*fps))
+const width=+(process.env.FILM_WIDTH||(duel?1280:draft?1440:reef||bank||late||crest?1920:3840)),height=duel?width*9/8:width*9/16
+const fps=60,frames=+(process.env.FRAMES||Math.round((test?4:carve?chapters.reduce((n,c)=>n+Math.round(fps*c.seconds),0)/fps:paired?pairedSeconds:duel?lateSeconds:revisit?returnSeconds:crest?crestSeconds:ocean?seaSeconds:bank||late?lateSeconds:reef?reefSeconds:air?airSeconds:head?headSeconds:rush?rushSeconds:portrait?8:expedition?53.76:46.08)*fps))
 if(portrait&&frames>8*fps)throw Error('Portrait playback is limited to the last 8 seconds')
 const ff=process.env.FFMPEG||'ffmpeg'
-const dest=resolve(process.env.DEST||(draft||test?base+'.mp4':portrait?'预览/人像回放.mp4':expedition?'灵兽追逐.mp4':'冲浪.mp4'))
+const dest=resolve(process.env.DEST||(draft||test||duel?base+'.mp4':openLine?'预览/手动控浪/四浪连滑.mp4':faces?'预览/手动控浪/人物近景.mp4':carve?'预览/手动控浪/手动控浪.mp4':revisit?'预览/绕回同一道浪-4K.mp4':crest?'预览/越过浪脊.mp4':ocean?'追浪无界.mp4':late?'预览/错过一浪.mp4':bank?'预览/浪起浪落.mp4':reef?'预览/浪的行进.mp4':air?'凌空逐浪.mp4':head?'预览/第一人称回旋.mp4':rush?'追风回旋.mp4':portrait?'预览/人像回放.mp4':expedition?'灵兽追逐.mp4':'冲浪.mp4'))
+if(carve||openLine)await mkdir(resolve('预览/手动控浪'),{recursive:true})
 const rate=48_000
 const buffer=new Uint8Array(width*height*4)
 const rawAudio=new Uint8Array(frames*rate/fps*8)
@@ -53,7 +79,7 @@ const relay=createServer(async(req,res)=>{
 const start=Date.now()
 const video=spawn(ff,['-nostdin','-loglevel','error','-y',
   '-f','rawvideo','-pix_fmt','rgba','-s',width+'x'+height,'-framerate',String(fps),'-i','pipe:0',
-  '-vf','vflip,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
+  '-vf',(carve?'':'vflip,')+'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',
   '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-color_range','tv',
   '-c:v','libx264','-preset',draft?'veryfast':'fast','-threads',draft?'5':'7',
   '-crf',draft?'17':'16','-g','120','-an',base+'.silent.mp4'],{stdio:['pipe','ignore','inherit']})
@@ -69,13 +95,14 @@ try{
   p.on('console',m=>{if(m.type()!=='debug')console.log(Math.round((Date.now()-start)/1000)+'s',m.text().slice(0,410))})
   await p.goto(host)
   await p.waitForSelector('main[data-mode="menu"]',{timeout:30000})
-  await p.addScriptTag({content:'window.traceInput='+(expedition?adventure:controls).toString()})
-  const trace=await p.evaluate(async({server,width,height,fps,frames,rate,expedition,portrait})=>{
+  await p.addScriptTag({content:'window.traceInput='+(paired?(opposed?upTheLine:downTheLine):revisit?swingBack:crest?rideCrest:ocean?openRide:late||bank?tooLate:reef?observe:air?line:head?firstPerson:rush?ride:expedition?adventure:controls).toString()})
+  if(carve)await p.addScriptTag({content:'window.carveControls='+carveControls.toString()+';window.study='+(faces?studyPeople:study).toString()})
+  const trace=await p.evaluate(async({carve,chapters,server,width,height,fps,frames,seaSeconds,rate,expedition,portrait,rush,rushSeed,head,air,reef,wild,ocean,late,bank,duel,evening,crest,revisit,returnFront,turnAway})=>{
     const g=window.tide
     g.mode='export'
     const {world:w,screen,moment:m,timer,settings:s}=g
     const r=screen.renderer,gl=r.getContext(),dt=1/fps
-    Object.assign(s,{hints:false,quality:'ultra',steady:false,light:'passage'})
+    Object.assign(s,{hints:false,quality:'ultra',steady:reef||bank,light:carve||reef||bank||evening?'sunset':'passage'})
     g.setShore()
     w.previewLight=-1
     w.sim.launch()
@@ -85,9 +112,10 @@ try{
     const offline=new OfflineAudioContext(2,frames*rate/fps,rate)
     const mixer=new window.studio.TideMixer(offline,s,await window.studio.loadTracks(offline))
     const events=[]
-    let frame=0
-    for(const key of ['cross','trigger','motion','step','encounter']){
+    let frame=0,audible=true
+    for(const key of ['cross','trigger','motion','step','encounter','rush']){
       g.audio[key]=(...args)=>{
+        if(!audible)return
         if(key!=='motion')events.push([frame,key,...args])
         else args.splice(4,0,m.amount)
         mixer[key](...args)
@@ -95,18 +123,24 @@ try{
     }
     mixer.setTime(0)
     mixer.begin()
+    if(rush){w.nav.flow.start(rushSeed,true,!wild);w.nav.release()}
     if(expedition){w.nav.release();w.nav.toggle(true)}
     const raw=new Uint8Array(width*height*4),stats=[]
     async function send(path,body){
       const result=await fetch(server+path,{method:'POST',body:new Blob([body])})
       if(!result.ok)throw Error('Capture failed on '+frame)
     }
+    if(carve)stats.push(...await window.study({g,chapters,width,height,fps,frames,send,clock:(id,on)=>{
+      frame=id;audible=on
+      mixer.setTime(id/fps)
+    }}))
     let jump=false
-    for(;frame<frames;frame++){
+    if(!carve)for(;frame<frames;frame++){
       const t=frame/fps
       mixer.setTime(t)
-      const pad=expedition?window.traceInput(t,w.sim.state):window.traceInput(t)
-      if(expedition)w.nav.rear=pad.rear
+      const pad=expedition||rush?window.traceInput(t,w.sim.state,turnAway):window.traceInput(t)
+      if(duel){pad.slow=false;pad.look=0}
+      if(expedition||rush)w.nav.rear=pad.rear
       w.view=pad.view
       jump||=pad.jump
       const alpha=timer.advance(m.step(dt,pad.slow,pad.look),()=>{
@@ -115,8 +149,19 @@ try{
         jump=false
       })
       w.present(alpha,dt)
+      if(reef||bank){
+        const c=w.camera
+        if(bank)c.position.set(167,11,-38)
+        else c.position.set(-36,8,-108)
+        c.up.set(0,1,0)
+        if(bank)c.lookAt(177,5,-122)
+        else c.lookAt(2,5,-146)
+        c.fov=bank?47:53
+        c.updateProjectionMatrix()
+        c.updateMatrixWorld(true)
+      }
       if(portrait)w.remember(dt)
-      else await capture(frame,w.sim.value)
+      else await capture(frame,w.sim.value,pad)
     }
     if(portrait){
       if(w.recent.count!==frames)throw Error('Missing replay snapshots')
@@ -140,7 +185,7 @@ try{
       }
       w.setPhoto(false)
     }
-    async function capture(frame,a){
+    async function capture(frame,a,pad){
       const t=frame*dt
       screen.draw(w)
       gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,raw)
@@ -150,10 +195,29 @@ try{
       // heap even though JS allocations alone would not induce a collection.
       if(!(frame%10))globalThis.gc?.()
       const record=[t,a.time,a.s,a.u,a.speed,a.curl,a.lean,a.height,w.gates.light.w,...w.camera.position,...w.camera.quaternion,w.camera.fov]
+      if(rush)record.push(a.orbit,a.coil,a.picked,a.laps,a.x,a.y,a.kick,a.wind,a.featherHit,a.locked,a.waveAlong,a.waveAcross,a.links)
+      if(air||reef||wild)record.push(a.flip,a.cork,a.spin,a.grab,a.quality,a.streak,a.alignment,a.waveX,a.waveZ,a.waveAge,a.rebound)
+      if(wild)record.push(a.seaTime,a.front,a.waveSide,a.window,a.waveBreak,a.keel,a.land,a.turns,a.somersaults,a.rolls,a.gripped,a.waterPitch,a.opposed,a.backwash,a.washed,a.waveYaw,pad.steer,pad.gas,pad.brake,a.glideLift,a.pops,a.rides)
       stats.push(record.map(x=>+x.toFixed(6)))
       if(!(frame%120))console.log('frame',frame,'/',frames,Math.round(a.s)+'m',w.gates.crosses+' gates')
     }
     if(expedition&&!events.some(e=>e[2]==='open')&&frames>=1400)throw Error('Moon gate missed during capture')
+    if(head&&frames>=600&&(!w.sim.state.picked||!w.sim.state.laps||!w.gates.crosses))throw Error('First-person loop interrupted')
+    if(air&&frames>=1620&&(w.sim.state.bestStreak<3||w.sim.state.airBest<2||w.sim.state.pops<3))throw Error('The aerial line did not link all three launches')
+    if(reef&&frames>=550&&(!w.sim.state.pops||!w.sim.state.bestStreak))throw Error("Missed the moving wave")
+    if(ocean&&frames>=Math.round(seaSeconds*fps)&&(w.sim.state.bestStreak<4||w.sim.state.pops!==4||w.sim.state.laps||w.sim.state.picked<5))throw Error('Free surfing missed a crest or lost the chain')
+    if(revisit&&frames>=1130){
+      const hit=stats.find(r=>r[54]>0)
+      const enter=stats.find(r=>r[26])
+      if(hit?.[55]!==returnFront||enter?.[42]!==returnFront||enter[43]!==-1||enter[44]<=0||
+        enter[44]>1||!w.sim.state.bestStreak||w.sim.state.pops!==1||w.sim.state.laps)throw Error('Failed to round the same wave')
+    }
+    if(crest&&frames>=720&&(!w.sim.state.airTotal||!w.sim.state.bestStreak||w.sim.state.laps||!stats.some(r=>r[60]>8)))throw Error("Missed the unassisted takeoff")
+    if(duel&&ocean&&frames>850&&w.sim.state.pops!==1)throw Error('Missed the early window')
+    if((bank||late)&&w.sim.state.rides)throw Error('A late arrival was credited with a barrel')
+    if(rush&&!head&&!air&&!reef&&!wild&&frames>=1200&&(w.sim.state.picked<3||w.sim.state.laps<2||!w.gates.crosses)){
+      throw Error('The selected route missed a pickup, loop or the light portal')
+    }
     const mix=await offline.startRendering()
     const left=mix.getChannelData(0),right=mix.getChannelData(1)
     const pcm=new Float32Array(2*left.length)
@@ -164,16 +228,25 @@ try{
     }
     await send('/mix',pcm)
     return {events,stats}
-  },{server,width,height,fps,frames,rate,expedition,portrait})
+  },{carve,chapters,server,width,height,fps,frames,seaSeconds,rate,expedition,portrait,rush,head,air,reef,wild,ocean,late,bank,duel,evening,crest,revisit,returnFront,turnAway:paired&&!evening,rushSeed:paired?pairedSeed:revisit?returnSeed:crest?crestSeed:wild?seaSeed:reef?reefSeed:air?airSeed:head?headSeed:rushSeed})
   if(failure)throw failure
   await writeFile(base+'.json',JSON.stringify(trace))
   video.stdin.end()
   const [code]=await done
   if(code!==0||frame!==frames)throw Error('Video stream did not finish')
-  execFileSync(ff,['-y','-nostdin','-loglevel','error','-i',base+'.silent.mp4','-f','f32le','-ar',String(rate),'-ac','2','-i',base+'.f32','-c:v','copy','-c:a','aac','-b:a','256k','-movflags','+faststart','-metadata',portrait?'title=听潮 · 人像回放':expedition?'title=听潮 · 灵兽追逐':'title=听潮 · 特阿胡波奥','-metadata','artist=Wildflow',dest])
+  const packed=base+'.ready.mp4'
+  const title=openLine?'四浪连滑':faces?'初晴与珊瑚':carve?'手动控浪':revisit?'绕回同一道浪':crest?'越过浪脊':paired?(opposed?'逆浪':'顺浪'):ocean?'追浪无界':late?'错过一浪':bank?'浪起浪落':reef?'浪的行进':air?'凌空逐浪':head?'第一人称回旋':rush?'追风回旋':portrait?'人像回放':expedition?'灵兽追逐':'特阿胡波奥'
+  execFileSync(ff,['-y','-nostdin','-loglevel','error','-i',base+'.silent.mp4','-f','f32le','-ar',String(rate),'-ac','2','-i',base+'.f32','-c:v','copy','-c:a','aac','-b:a','256k','-movflags','+faststart','-metadata','title=听潮 · '+title,'-metadata','artist=Wildflow',packed])
+  await rename(packed,dest)
   console.log('Saved',dest,width+'x'+height,frame+'f',Math.round((Date.now()-start)/1000)+'s')
 }finally{
-  await browser.close()
-  if(video.exitCode===null)video.kill('SIGTERM')
+  // No more uploads once capture has ended. Close the local listener
+  // first so shutdown does not wait on a renderer's keep-alive socket.
   relay.close()
+  relay.closeAllConnections()
+  if(video.exitCode===null)video.kill('SIGTERM')
+  await browser.close()
 }
+// All frame uploads, encoder streams and the capture browser have closed.
+// Some packaged Node runtimes keep an internal IPC pipe referenced here.
+if(process.connected)process.disconnect()

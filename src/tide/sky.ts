@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { Assets, v3 } from '../world/graphics'
+import { localCount } from '../sea/sets'
 import { Canopy } from '../cove/canopy'
 import { SunShade } from './shade'
 import { capillary } from './surface'
@@ -65,8 +66,10 @@ export class TideSky {
   readonly clock={value:0}
   readonly uniforms
   constructor(scene:T.Scene,assets:Assets) {
-    this.uniforms={nose:{value:new T.Vector4()},beastWake:{value:new T.Vector4()},...this.gates.uniforms,...this.shade.uniforms,...this.canopy.uniforms,ripples:{value:capillary()},contact:{value:new T.Vector4()},surge:{value:0},moonlit:{value:assets.maps.moonrise},stars:{value:assets.maps.stardrift},moon:{value:this.moon},mountains:{value:assets.maps.teahupoo},west:{value:assets.maps.afterglow},
-      bearing:{value:this.bearing},sun:{value:this.light},clockTime:this.clock,tideOffset:{value:0},channel:{value:new T.Vector2()},shoulder:{value:0},coasts:{value:Array.from({length:5},()=>new T.Vector4(900,900,1,1))}}
+    const rows=()=>({value:Array.from({length:localCount},()=>new T.Vector4())})
+    this.uniforms={sweepCount:{value:0},sets:rows(),sizes:rows(),slopes:rows(),openSea:{value:0},
+      rideLight:{value:new T.Vector4(0,1,0,0)},ember:{value:0},rollBase:{value:new T.Vector4()},rollSize:{value:new T.Vector4(1,1,0,0)},tideSeed:{value:0},nose:{value:new T.Vector4()},beastWake:{value:new T.Vector4()},...this.gates.uniforms,...this.shade.uniforms,...this.canopy.uniforms,ripples:{value:capillary()},contact:{value:new T.Vector4()},surge:{value:0},moonlit:{value:assets.maps.moonrise},stars:{value:assets.maps.stardrift},moon:{value:this.moon},mountains:{value:assets.maps.teahupoo},west:{value:assets.maps.afterglow},
+      bearing:{value:this.bearing},sun:{value:this.light},clockTime:this.clock,tideOffset:{value:0},reefBand:{value:0},channel:{value:new T.Vector2()},shoulder:{value:0},coasts:{value:Array.from({length:5},()=>new T.Vector4(900,900,1,1))}}
     const sky=new T.Mesh(new T.SphereGeometry(420,40,24),new T.ShaderMaterial({
       side:T.BackSide,depthWrite:false,uniforms:this.uniforms,
       vertexShader:`

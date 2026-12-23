@@ -11,12 +11,14 @@ const engine=process.env.WEBKIT?'webkit':'chrome'
 const browser=engine==='webkit'?await webkit.launch():await chromium.launch({
   channel:'chrome',args:['--enable-gpu','--disable-background-timer-throttling','--disable-renderer-backgrounding']})
 const [width,height,deviceScaleFactor]=String(process.env.SIZE||'1440x900x2').split('x').map(Number)
-const limit=Number(process.env.RUN_SECONDS||(process.env.TOUR?0:45))
+const limit=Number(process.env.RUN_SECONDS||45)
 const quality=process.argv.slice(2).length>0?process.argv.slice(2):['auto']
 const out=resolve('.qa/perf')
 await mkdir(out,{recursive:true})
 const tour=!!process.env.TOUR
-const config={tour,engine,version:browser.version(),width,height,deviceScaleFactor,cpu:cpus()[0].model,ram:totalmem(),arch:arch(),os:release(),headless:true}
+const air=!!process.env.AIR&&!tour
+const rush=air||!!process.env.RUSH&&!tour
+const config={tour,rush,air,engine,version:browser.version(),width,height,deviceScaleFactor,cpu:cpus()[0].model,ram:totalmem(),arch:arch(),os:release(),headless:true}
 console.log(config)
 try{
   for(const level of quality){
@@ -35,10 +37,11 @@ try{
       await p.click('[data-action=back].mainButton')
     }
     await p.waitForTimeout(1300)
-    await p.click(tour?'#tour':'#start')
+    if(rush)await p.keyboard.press('l')
+    else await p.click(tour?'#tour':'#start')
     if(!tour)await p.keyboard.down('w')
     console.log(level,'menu',opened+'ms')
-    const info=await p.evaluate(async ({limit,tour})=>{
+    const info=await p.evaluate(async ({limit,tour,rush,air})=>{
       const surface=document.querySelector('#world'),app=document.querySelector('#game')
       const gl=surface.getContext('webgl2')
       const ext=gl.getExtension('WEBGL_debug_renderer_info')
@@ -49,7 +52,10 @@ try{
         if(state)down.add(code);else down.delete(code)
         document.dispatchEvent(new KeyboardEvent(state?'keydown':'keyup',{code,bubbles:true,cancelable:true}))
       }
-      let first,last,clock
+      let first,last,clock,modeName='',peak=0,face=''
+      const passages=[],active=[],landings=[]
+      let rotating=false
+      const speed=document.getElementById('speed')
       await new Promise((done,fail)=>{
         const measure=t=>{
           const mode=app.dataset.mode
@@ -70,8 +76,34 @@ try{
           clock=now;last=t
           if(mode==='finish'||limit&&sec>limit){done();return}
           if(sec>175||mode!=='playing'||gl.isContextLost()){fail(Error('Interrupted at '+sec+'s, '+mode));return}
-          if(tour){
-            if(!app.classList.contains('touring')){fail(Error('Premature tour exit'));return}
+          if(tour&&!app.classList.contains('touring')){fail(Error('Premature tour exit'));return}
+          // Watch only the public odometer. Hold the accelerator through
+          // the opening and climb with the wall key. In air mode, wait for
+          // an exposed lip at height before pressing jump.
+          if(tour||rush){
+            const stage=app.dataset.burst||'free'
+            if(stage!==modeName){
+              passages.push([+sec.toFixed(2),stage])
+              modeName=stage
+              rotating=stage==='air'
+              if(stage==='loop')face=document.querySelector('#detail').textContent.includes('左壁')?'KeyA':'KeyD'
+              if(stage==='land'||stage==='miss')landings.push([document.querySelector('#detail').innerText,document.querySelector('#trim').innerText])
+            }
+            if(stage==='loop'&&delta.length)active.push(delta.at(-1))
+            if(stage!=='free')peak=Math.max(peak,Number(speed.textContent))
+            if(tour){requestAnimationFrame(measure);return}
+            if(air&&stage==='air'){
+              const angle=Number(document.querySelector('#detail').innerText.match(/(\d+)°/)?.[1])
+              if(angle>=288)rotating=false
+            }
+            const height=Number(document.querySelector('#detail').textContent.match(/([\d.]+) m/)?.[1])
+            const cue=document.querySelector('#hint.show')?.textContent||''
+            for(const key of ['KeyA','KeyD']){
+              update(key,stage==='loop'&&key===face||stage==='land'&&cue.includes(key.at(-1)+' 切回外海'))
+            }
+            update('Space',air&&(stage==='loop'&&app.classList.contains('takeoff')&&height>4.6||stage==='air'))
+            update('ArrowUp',air&&rotating&&landings.length%2===0)
+            update('ArrowRight',air&&rotating&&landings.length%2===1)
             requestAnimationFrame(measure)
             return
           }
@@ -93,15 +125,21 @@ try{
           over25:ordered.filter(v=>v>25).length,over50:ordered.filter(v=>v>50).length}
       }
       const seconds=(last-first)*.001
-      return {bins,gpu,sizes,frames:delta.length,seconds:+seconds.toFixed(3),
+      return {bins,gpu,sizes,bursts:tour||rush?{passages,peak,landings,loops:active.length?stats(active):null}:undefined,frames:delta.length,seconds:+seconds.toFixed(3),
         fps:+(delta.length/seconds).toFixed(2),frameMs:stats(delta),callbackMs:stats(actual),hitches,
         result:app.dataset.mode==='finish'?document.querySelector('#panel').innerText:null}
-    },{limit,tour})
+    },{limit,tour,rush,air})
     const data={...config,level,opened,...info,errors}
-    const dest=resolve(out,[engine,width,height,deviceScaleFactor,level,tour?'tour'+(limit||''):limit||'all'].join('-')+'.json')
+    const dest=resolve(out,[engine,width,height,deviceScaleFactor,level,tour?'tour'+(limit||''):air?'air'+limit:rush?'rush'+limit:limit||'all'].join('-')+'.json')
     await writeFile(dest,JSON.stringify(data,null,2)+'\n')
     console.log(JSON.stringify({level,...info,bins:undefined,errors}))
     assert.deepEqual(errors,[])
+    if(rush&&limit>=9){
+      assert.ok(info.bursts.peak>120)
+      assert.ok(info.bursts.loops)
+      assert.ok(info.bursts.passages.some(([,stage])=>stage==='exit'||stage==='air'))
+      if(air&&limit>=11)assert.ok(info.bursts.landings.some(([s])=>s.includes('完美压浪')))
+    }
     if(!limit)assert.ok(info.result)
     await p.close()
   }
