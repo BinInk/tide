@@ -19,7 +19,7 @@ const browser=apple?await webkit.launch():await chromium.launch({
 const errors=[]
 async function exercise(kind,width,height){
   const mobile=kind==='touch'||kind==='wide',tour=kind==='tour'
-  const runOn={clockwise:trimSeed,counter:boostSeed,against:274}[kind]
+  const runOn={clockwise:trimSeed,counter:boostSeed,against:1}[kind]
   const seed=runOn??(kind==='wait'?481:kind==='touch'?27:kind==='wide'?12:16)
   const p=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile,
     deviceScaleFactor:mobile||process.env.UHD?2:1,offline:!apple})
@@ -58,7 +58,7 @@ async function exercise(kind,width,height){
       if(kind==='against'){
         // Turn off the launch reef towards a breaking outlet offshore.
         await p.keyboard.down('d')
-        await p.waitForTimeout(970)
+        await p.waitForTimeout(768)
         await p.keyboard.up('d')
         await p.waitForFunction(()=>document.querySelector('#hint.show')?.textContent.includes('出浪口'))
         await shot('warning')
