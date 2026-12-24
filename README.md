@@ -6,6 +6,8 @@
 
 [![落日下的海湾，帆船驶过椰林与卷起的浪花](docs/tide-cove.jpg)](https://binink.github.io/tide/)
 
+[下载《日落开关》4K60](https://github.com/BinInk/tide/releases/download/v1.1.1/tide-sunset-switch-4k60.mp4) · 47 秒 · 851 MB
+
 《听潮》是用 TypeScript 和 Three.js 制作的浏览器冲浪游戏，支持键盘、鼠标、手柄和触屏。需要支持 WebGL 2 的浏览器。网页能直接玩，下载的 `tide.html` 也能断网打开。场景以大溪地为灵感，岛屿和角色为虚构设计。
 
 **[Play in your browser](https://binink.github.io/tide/)** · Press **L** to practice or **Enter** to free surf. Hold **W** to accelerate. Steer up the left wall with **A** or the right wall with **D**. Release to coast back down. When the gauge turns gold, press **Space** to launch. Hold it to grab the board and use the arrow keys to flip. Press **R** in practice to retry the same wave. Try [sea 287](https://binink.github.io/tide/?sea=287) for a repeatable start. Hold **W** until the first right wall, then climb with **D**. Press **J** to keep finding waves.
