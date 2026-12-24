@@ -42,7 +42,15 @@ if(serve){
     try{
       const path=new URL(req.url,'http://localhost').pathname.slice(1)
       res.setHeader('Cache-Control','no-store')
-      if(['','index.html','tide.html'].includes(path)){
+      if(path==='watch'){
+        res.writeHead(302,{Location:'watch/'}).end()
+      }else if(path==='watch/'||path==='watch/index.html'){
+        res.setHeader('Content-Type','text/html; charset=utf-8')
+        res.end(await readFile('src/watch.html'))
+      }else if(path==='docs/tide-cove.jpg'){
+        res.setHeader('Content-Type','image/jpeg')
+        res.end(await readFile(path))
+      }else if(['','index.html','tide.html'].includes(path)){
         res.setHeader('Content-Type','text/html; charset=utf-8')
         res.end(await page(await compile(),false))
       }else if(paths.has(path)){
@@ -65,6 +73,10 @@ if(serve){
     await copyFile(path,target)
   }
   await copyFile('docs/share.jpg','dist/share.jpg')
+  await mkdir('dist/watch',{recursive:true})
+  await mkdir('dist/docs',{recursive:true})
+  await copyFile('src/watch.html','dist/watch/index.html')
+  await copyFile('docs/tide-cove.jpg','dist/docs/tide-cove.jpg')
   await writeFile('dist/.nojekyll','')
   await writeFile('dist/index.html',await page(js,false))
   console.log('Tide · dist/ · '+files.size+' assets · 冲浪.html · '+(Buffer.byteLength(offline)/1048576).toFixed(2)+' MiB')

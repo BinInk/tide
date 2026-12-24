@@ -4,9 +4,9 @@
 
 从落日下的浪底向上压板。你可以半途折返，沿着浪壁再冲一次，也可以从浪唇飞出，抓板翻转，落水加速去追下一道浪。按 **L** 练习同一道浪，按 **Enter** 直接去外海。
 
-[![落日下的海湾，帆船驶过椰林与卷起的浪花](docs/tide-cove.jpg)](https://binink.github.io/tide/)
+[![播放《听潮 · 日落开关》4K60 原片，海湾落日下的帆船与浪花](docs/tide-play.svg)](https://binink.github.io/tide/watch/)
 
-[下载《日落开关》4K60](https://github.com/BinInk/tide/releases/download/v1.1.1/tide-sunset-switch-4k60.mp4) · 47 秒 · 851 MB
+**[播放 4K60 原片](https://binink.github.io/tide/watch/)** · 47 秒 · [下载 851 MB](https://github.com/BinInk/tide/releases/download/v1.1.1/tide-sunset-switch-4k60.mp4)
 
 《听潮》是用 TypeScript 和 Three.js 制作的浏览器冲浪游戏，支持键盘、鼠标、手柄和触屏。需要支持 WebGL 2 的浏览器。网页能直接玩，下载的 `tide.html` 也能断网打开。场景以大溪地为灵感，岛屿和角色为虚构设计。
 

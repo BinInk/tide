@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#06131b">
+  <title>日落开关 · 听潮 4K60 宣传片</title>
+  <meta name="description" content="在《听潮》的海面上，穿过光环就能从落日滑进星夜。观看 47 秒 4K 60 帧原片。">
+  <meta property="og:title" content="听潮 · 日落开关">
+  <meta property="og:description" content="一场从落日到星海的冲浪，47 秒，4K 60 帧。">
+  <meta property="og:image" content="https://binink.github.io/tide/docs/tide-cove.jpg">
+  <meta property="og:url" content="https://binink.github.io/tide/watch/">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect fill='%23082839' width='36' height='36' rx='10'/%3E%3Cpath d='M4 21Q11 21 16 15T30 14Q22 14 22 19T32 22' fill='none' stroke='%23a9ece7' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preload" as="image" href="../docs/tide-cove.jpg">
+  <style>
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    html { color-scheme: dark; background: #06131b; color: #f4fbff; font: 16px/1.5 system-ui, sans-serif }
+    body {
+      margin: 0; min-height: 100vh; min-height: 100svh;
+      display: grid; place-items: center; padding: 20px clamp(14px, 3vw, 56px);
+      background: radial-gradient(ellipse at 26% 0%, #14343e, transparent 66%),
+                  radial-gradient(ellipse at 92% 100%, #122535, transparent 58%);
+    }
+    main { width: min(100%, calc((100vh - 160px) * 16 / 9)); min-width: min(100%, 320px) }
+    @supports (height: 100svh) { main { width: min(100%, calc((100svh - 160px) * 16 / 9)) } }
+    header, footer, .title, .meta, a, button { display: flex; align-items: center }
+    header, footer { justify-content: space-between; gap: 12px }
+    header { margin-bottom: 16px }
+    .title { gap: 12px }
+    .title svg { color: #a1e7e0; width: 34px; height: 29px }
+    h1 { font-size: clamp(18px, 1.8vw, 26px); letter-spacing: .04em; font-weight: 560; margin: 0 }
+    .meta { font-size: 13px; color: #b7cdd5; gap: 14px; letter-spacing: .02em }
+    .meta span { border: 1px solid #a9d6df70; color: #def8ff; border-radius: 5px; padding: 1px 6px; font-size: 12px; font-weight: 650 }
+    .frame { position: relative; isolation: isolate; background: #02080e; border-radius: 12px; box-shadow: 0 16px 60px #0005 }
+    video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: inherit; background: black; object-fit: contain }
+    video.cover { object-fit: cover }
+    a, button { color: #d1e8ee; gap: 8px; min-height: 44px; font-size: 14px; text-decoration: none }
+    button { font-family: inherit; cursor: pointer; border: 1px solid #efffff61; background: #051724cb; border-radius: 30px; padding: 0 16px }
+    button:hover { background: #103446 }
+    :focus-visible { outline: 3px solid #93eeed; outline-offset: 3px }
+    a:hover, a:hover small { color: white }
+    a svg, button svg { width: 19px; height: 19px; flex-shrink: 0 }
+    a small { font-size: 13px; color: #a8c4cc }
+    footer { margin-top: 6px }
+    footer a:first-child { color: #a9ede1; font-weight: 550 }
+    footer a:first-child:hover { color: #eefffc }
+    .sound { position: absolute; top: 14px; right: 14px; box-shadow: 0 2px 12px #0003 }
+    .center { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none }
+    .action { width: clamp(58px, 7vw, 88px); aspect-ratio: 1; justify-content: center; border-radius: 50%; padding: 0; pointer-events: auto;
+      color: white; background: #0a283a99; border: 1.5px solid #ffffffe8; box-shadow: 0 3px 26px #061b303b; backdrop-filter: blur(10px) }
+    .action svg { width: 39%; height: 39%; margin-left: 5% }
+    .status { display: flex; align-items: center; padding: 10px 16px; gap: 10px; font-size: 14px; background: #051622cf; border-radius: 22px }
+    .status::before { content: ""; width: 15px; height: 15px; border-radius: 50%; border: 2px solid #e1ffff55; border-top-color: #d7ffff; animation: spin 1s infinite linear }
+    @keyframes spin { to { transform: rotate(360deg) } }
+    @media (prefers-reduced-motion: reduce) { .status::before { animation: none } }
+    .failure { display: grid; justify-items: center; gap: 8px; padding: 14px; border-radius: 14px; color: white; background: #051622ed; pointer-events: auto; font-size: 14px }
+    .failure div { display: flex; gap: 18px }
+    @media (max-width: 620px) {
+      .title { gap: 7px }
+      .title svg { width: 23px; height: 24px }
+      header { margin-bottom: 12px }
+      .meta { gap: 9px; font-size: 12px }
+      .meta span { font-size: 11px }
+      .frame { border-radius: 8px }
+      .sound { top: 7px; right: 7px; min-height: 38px; font-size: 13px; padding: 0 12px }
+      a { gap: 6px; font-size: 13px }
+      a small { font-size: 12px }
+    }
+    @media (max-width: 360px) { .title svg { display: none } }
+    @media (max-height: 540px) and (orientation: landscape) {
+      body { padding: 0; background: #000 }
+      main { width: min(100%, 177.777vh); width: min(100%, 177.777svh); min-width: 0 }
+      header, footer { display: none }
+      .frame { border-radius: 0 }
+      .sound { right: max(12px, env(safe-area-inset-right)) }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="title">
+      <svg viewBox="0 0 36 30" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
+        <path d="M2 20C15 20 13 4 26 5c4 0 7 3 8 6-9-5-14 5-6 8 2 .8 4 1 6 1M2 25q4 2 8 0t8 0 8 0 8 0"/>
+      </svg>
+      <h1>听潮 · 日落开关</h1>
+    </div>
+    <div class="meta"><span>4K 60 帧</span><time datetime="PT47S">00:47</time></div>
+  </header>
+  <div class="frame">
+    <video aria-label="《听潮 · 日落开关》双入口版，4K 60 帧原片" controls playsinline preload="metadata" poster="../docs/tide-cove.jpg">
+      <!-- Releases serves a generic binary type. WebKit needs the MP4 hint here. -->
+      <source type="video/mp4" src="https://github.com/BinInk/tide/releases/download/v1.1.1/tide-sunset-switch-4k60.mp4">
+    </video>
+    <button type="button" class="sound" hidden>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>
+      </svg>
+      开启声音
+    </button>
+    <div class="center">
+      <button type="button" class="action" aria-label="播放原片" hidden>
+        <svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><path d="M5 4a2.2 2.2 0 0 1 3.3-2l20.4 12a2.3 2.3 0 0 1 0 4L8.3 30A2.2 2.2 0 0 1 5 28z"/></svg>
+      </button>
+      <div class="status" role="status" hidden>正在加载原片</div>
+      <div class="failure" hidden>
+        <span role="alert">暂时无法播放，检查网络后重试。</span>
+        <div><button type="button" class="retry">重新播放</button><a id="backup">下载原片</a></div>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <a href="../" id="game">进入游戏
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+    </a>
+    <a href="https://github.com/BinInk/tide/releases/download/v1.1.1/tide-sunset-switch-4k60.mp4">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      下载原片 <small>851 MB</small>
+    </a>
+  </footer>
+</main>
+<script>
+  const film = document.querySelector('video')
+  const sound = document.querySelector('.sound')
+  const action = document.querySelector('.action')
+  const statusBox = document.querySelector('.status')
+  const failure = document.querySelector('.failure')
+  const source = film.querySelector('source')
+  document.querySelector('#backup').href = source.src
+  if (location.protocol === 'file:') document.querySelector('#game').href = '../index.html'
+
+  let loadingTimer
+  function show(state) {
+    clearTimeout(loadingTimer)
+    statusBox.hidden = true
+    action.hidden = state !== 'manual'
+    failure.hidden = state !== 'error'
+    sound.hidden = state !== 'playing' || !film.muted
+    if (state === 'loading') {
+      loadingTimer = setTimeout(() => { statusBox.hidden = false }, 1100)
+    }
+  }
+
+  // Let the browser honor a click through from the README when possible.
+  async function start(automatic) {
+    show('loading')
+    film.muted = false
+    try {
+      await film.play()
+    } catch (error) {
+      if (error.name === 'NotAllowedError' && automatic) {
+        film.muted = true
+        try {
+          await film.play()
+          return
+        } catch (blocked) {
+          error = blocked
+        }
+      }
+      if (film.error || error.name === 'NotSupportedError') show('error')
+      else if (film.paused) show('manual')
+    }
+  }
+
+  film.classList.add('cover')
+  film.addEventListener('playing', () => {
+    film.classList.remove('cover')
+    show('playing')
+  })
+  film.addEventListener('waiting', () => { if (!film.paused && !film.error) show('loading') })
+  film.addEventListener('pause', () => { if (!film.error) show('paused') })
+  film.addEventListener('ended', () => show('manual'))
+  source.addEventListener('error', () => show('error'))
+  film.addEventListener('error', () => show('error'))
+  film.addEventListener('volumechange', () => { if (!film.muted) sound.hidden = true })
+  sound.addEventListener('click', () => {
+    film.muted = false
+    if (film.paused) start(false)
+  })
+  action.addEventListener('click', () => start(false))
+  document.querySelector('.retry').addEventListener('click', () => {
+    film.load()
+    start(false)
+  })
+  start(true)
+</script>
+</body>
+</html>
